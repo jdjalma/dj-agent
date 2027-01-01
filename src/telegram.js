@@ -4,6 +4,7 @@ import { gravarJson, lerJson } from './arquivo.js';
 const IDADE_MAXIMA_S = 120;
 const VALIDADE_ADMIN_MS = 60_000;
 const VER_FILA = { text: '📋 Ver fila', callback_data: 'q' };
+const MISTURAR = { text: '🔀 Misturar fila', callback_data: 'm' };
 const ESCOLHAS = { a: 'agora', s: 'seguida', f: 'fim', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
 
 /** Decide o que fazer com a mensagem. Não consulta o Telegram: quem é admin é conferido depois. */
@@ -66,13 +67,16 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
   }
   const tentar = (metodo, corpo) => chamar(metodo, corpo).catch((e) => console.error(`[telegram] ${metodo} falhou: ${e.message}`));
 
-  const conteudo = ({ texto, sugestao, confirmacao, comFila }) => ({
+  const conteudo = ({ texto, sugestao, confirmacao, comFila, misturar }) => ({
     text: texto.slice(0, 4000),
     link_preview_options: sugestao ? { url: sugestao.link, prefer_small_media: true } : { is_disabled: true },
     ...(sugestao && { reply_markup: teclado(sugestao) }),
     ...(confirmacao && { reply_markup: tecladoSimNao(confirmacao) }),
     ...(comFila && !sugestao && !confirmacao && { reply_markup: { inline_keyboard: [[VER_FILA]] } }),
+    ...(misturar && { reply_markup: { inline_keyboard: [[MISTURAR]] } }),
   });
+  /** A lista da fila, com o botão de misturar quando há o que misturar. */
+  const mensagemFila = () => ({ texto: dj.verFila(), misturar: dj.estado.fila.length > 1 });
   const responder = (msg, resposta) => tentar('sendMessage', {
     chat_id: msg.chat.id,
     ...conteudo(resposta),
@@ -111,7 +115,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
         const anonimo = msg.sender_chat?.id === msg.chat.id; // admin que escreve em nome do grupo
         if (!dono && !anonimo && !(await ehAdmin(msg.chat.id, msg.from.id))) return;
         const resposta = await dj.pedirComPrevia(r.texto, { controle: dono });
-        return responder(msg, { ...resposta, comFila: resposta.texto !== dj.verFila() });
+        return responder(msg, resposta.texto === dj.verFila() ? mensagemFila() : { ...resposta, comFila: true });
       }
     }
   }
@@ -128,7 +132,14 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     if (q.data === VER_FILA.callback_data) {
       await avisar();
       // Mensagem nova: a sugestão continua lá para ser escolhida.
-      return responder(q.message, { texto: dj.verFila() });
+      return responder(q.message, mensagemFila());
+    }
+    if (q.data === MISTURAR.callback_data) {
+      const antes = dj.estado.fila;
+      const { texto } = await dj.pedirComPrevia('embaralhar', { controle: dono });
+      if (dj.estado.fila === antes) return avisar(texto); // não é o dono, ou não havia o que misturar
+      await tentar('answerCallbackQuery', { callback_query_id: q.id, text: '🔀 Fila misturada' });
+      return tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo(mensagemFila()) });
     }
     const [letra, id] = String(q.data).split(':');
     const r = await dj.escolherSugestao(id, ESCOLHAS[letra], { controle: dono });

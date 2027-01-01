@@ -37,7 +37,7 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 - Só lembra da letra? `aquela que fala já senti saudade já fiz muita coisa errada` ou `toca` + o trecho. Ele mostra o que achou antes de tocar.
 - Link de álbum ou playlist (YouTube ou YouTube Music) toca tudo na ordem, até 200 músicas.
 - Link da página de um artista (`/@nome`) toca as músicas do canal dele, até 200, em ordem aleatória. Se o canal tiver poucas, completa com uma busca.
-- `aleatório` ou `embaralha` mistura a fila, sem parar a música atual. Também vale no pedido: `toca músicas do Astrix no aleatório`, ou `aleatório` junto com o link de uma playlist.
+- **Misturar fila** (botão na página e em **Ver fila**, no Telegram), `aleatório` ou `mistura a fila` muda a ordem, sem parar a música atual. Também vale no pedido: `toca músicas do Astrix no aleatório`, ou `aleatório` junto com o link de uma playlist.
 - `limpa a fila` tira tudo o que vem depois, sem parar a música atual.
 - `anterior` volta uma; `não era isso` desfaz o último pedido e registra o engano em `/falhas`.
 - Na dúvida, ele pergunta em vez de tocar.

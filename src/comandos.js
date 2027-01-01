@@ -53,7 +53,7 @@ const TABELA = [
     `(?:que|${ESSA})(?: ${COISA})?(?: (?:e|ta|esta))?(?: (?:muito|mto|mt))? ?${RUIM}(?: demais)?`, `tira (?:isso|${ESSA})(?: ${COISA})?(?: dai)?`, `nao (?:toca|toque)(?: mais)? (?:isso|${ESSA})(?: ${COISA})?`, 'que (?:horror|nojo|saco)', 'credo')],
   ['limpar', q('(?:limp(?:a|ar|e)|esvazi(?:a|ar|e)|zer(?:a|ar|e)|apag(?:a|ar|ue)|remov(?:e|er|a))(?: toda)?(?: (?:a|essa|minha))? (?:fila|lista|playlist)(?: (?:toda|inteira))?', 'limp(?:a|ar)', '(?:tir(?:a|ar|e)|remov(?:e|er|a)|apag(?:a|ar|ue)) (?:tudo|todas?|todas as musicas|as musicas) da (?:fila|lista|playlist)')],
   ['embaralhar', q(
-    '(?:embaralh(?:a|ar|e)|mistur(?:a|ar|e))(?: (?:tudo|ai|(?:a |essa |minha )?(?:fila|lista|playlist)|as musicas)(?: (?:toda|da fila))?)?',
+    '(?:embaralh(?:a|ar|e)|mistur(?:a|ar|e))(?: (?:tudo|ai|(?:a |essa |minha )?(?:fila|lista|playlist)|(?:as |os )?(?:musicas|itens))(?: (?:toda|da fila))?)?',
     '(?:(?:toca|tocar|toque|coloca|bota|poe|deixa|liga|ativa)(?: (?:tudo|a fila|as musicas))? )?(?:(?:no|em|o) )?(?:modo |ordem )?(?:aleatori[oa]|shuffle)', '(?:fila|lista|playlist) aleatoria')],
   ['sofaixas', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:as )?(?:musicas|faixas)(?: (?:avulsas|normais))?(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?', '(?:sem|chega de|nao quero(?: mais)?|para (?:com|de tocar)(?: os)?|nao toca(?: mais)?) sets?')],
   ['sosets', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:os )?sets(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?')],

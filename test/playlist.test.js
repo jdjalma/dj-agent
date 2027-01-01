@@ -80,7 +80,7 @@ test('canal: só as músicas, com o nome limpo; null se não existe', async () =
 });
 
 test('aleatório: comando e parte do pedido', () => {
-  for (const t of ['aleatório', '/aleatorio', 'embaralha', 'embaralha a fila', 'toca no aleatório', 'modo aleatório', 'pode embaralhar', 'ativa o shuffle']) assert.deepEqual(r(t), { acao: 'embaralhar' }, t);
+  for (const t of ['aleatório', '/aleatorio', 'embaralha', 'embaralha a fila', 'mistura a fila', 'misturar os itens da fila', 'toca no aleatório', 'modo aleatório', 'pode embaralhar', 'ativa o shuffle']) assert.deepEqual(r(t), { acao: 'embaralhar' }, t);
   for (const t of ['toca músicas do Astrix no aleatório', 'toca músicas do Astrix em ordem aleatória', 'aleatório músicas do Astrix', 'embaralha as músicas do Astrix']) {
     const { acao, busca, modo, embaralhar } = r(t);
     assert.deepEqual({ acao, busca, modo, embaralhar }, { acao: 'tocar', busca: 'astrix', modo: 'faixas', embaralhar: true }, t);
