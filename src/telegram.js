@@ -3,6 +3,7 @@ import { gravarJson, lerJson } from './arquivo.js';
 
 const IDADE_MAXIMA_S = 120;
 const VALIDADE_ADMIN_MS = 60_000;
+const VER_FILA = { text: '📋 Ver fila', callback_data: 'q' };
 const ESCOLHAS = { a: 'agora', s: 'seguida', f: 'fim', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
 
 /** Decide o que fazer com a mensagem. Não consulta o Telegram: quem é admin é conferido depois. */
@@ -37,7 +38,7 @@ export function teclado({ id, link, temOutra }) {
   return { inline_keyboard: [
     [{ text: '🎧 Prévia', url: link }, { text: '📋 Copiar link', copy_text: { text: link } }],
     [{ text: '▶️ Tocar agora', callback_data: `a:${id}` }, { text: '➕ Tocar depois desta', callback_data: `s:${id}` }],
-    [{ text: '📥 Pôr na fila', callback_data: `f:${id}` }],
+    [{ text: '📥 Pôr na fila', callback_data: `f:${id}` }, VER_FILA],
     [...(temOutra ? [{ text: '🔄 Ver outra sugestão', callback_data: `o:${id}` }] : []), { text: '❌ Não era isso', callback_data: `x:${id}` }],
   ] };
 }
@@ -65,11 +66,12 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
   }
   const tentar = (metodo, corpo) => chamar(metodo, corpo).catch((e) => console.error(`[telegram] ${metodo} falhou: ${e.message}`));
 
-  const conteudo = ({ texto, sugestao, confirmacao }) => ({
+  const conteudo = ({ texto, sugestao, confirmacao, comFila }) => ({
     text: texto.slice(0, 4000),
     link_preview_options: sugestao ? { url: sugestao.link, prefer_small_media: true } : { is_disabled: true },
     ...(sugestao && { reply_markup: teclado(sugestao) }),
     ...(confirmacao && { reply_markup: tecladoSimNao(confirmacao) }),
+    ...(comFila && !sugestao && !confirmacao && dj.estado?.fila.length && { reply_markup: { inline_keyboard: [[VER_FILA]] } }),
   });
   const responder = (msg, resposta) => tentar('sendMessage', {
     chat_id: msg.chat.id,
@@ -108,7 +110,8 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
         const dono = String(msg.from?.id) === donoId;
         const anonimo = msg.sender_chat?.id === msg.chat.id; // admin que escreve em nome do grupo
         if (!dono && !anonimo && !(await ehAdmin(msg.chat.id, msg.from.id))) return;
-        return responder(msg, await dj.pedirComPrevia(r.texto, { controle: dono }));
+        const resposta = await dj.pedirComPrevia(r.texto, { controle: dono });
+        return responder(msg, { ...resposta, comFila: resposta.texto !== dj.verFila() });
       }
     }
   }
@@ -122,12 +125,17 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     if (!chat || !(dono && (noGrupo || chat.type === 'private')) && !(noGrupo && await ehAdmin(chat.id, q.from.id))) {
       return avisar('Só admins do grupo podem escolher. A prévia é liberada para todos.');
     }
+    if (q.data === VER_FILA.callback_data) {
+      await avisar();
+      // Mensagem nova: a sugestão continua lá para ser escolhida.
+      return responder(q.message, { texto: dj.verFila() });
+    }
     const [letra, id] = String(q.data).split(':');
     const r = await dj.escolherSugestao(id, ESCOLHAS[letra], { controle: dono });
     if (r.alerta) return avisar(r.alerta);
     await avisar();
     const autor = noGrupo && !r.sugestao ? `\n👤 ${q.from.first_name}` : '';
-    await tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo({ ...r, texto: r.texto + autor }) });
+    await tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo({ ...r, texto: r.texto + autor, comFila: true }) });
   }
 
   async function conectar() {

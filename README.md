@@ -39,7 +39,7 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 
 ## Ouvir antes de trocar
 
-Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **Prévia** (abre no seu celular), **Copiar link**, **Tocar agora**, **Tocar depois desta**, **Pôr na fila** (depois dos outros pedidos) e **Ver outra sugestão**. Para ir direto: `toca agora X`, `depois toca X`. Só para ver: `prévia de X`.
+Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **Prévia** (abre no seu celular), **Copiar link**, **Tocar agora**, **Tocar depois desta**, **Pôr na fila** (depois dos outros pedidos), **Ver fila** e **Ver outra sugestão**. Para ir direto: `toca agora X`, `depois toca X`. Só para ver: `prévia de X`.
 
 ## Usar em um grupo do Telegram
 

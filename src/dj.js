@@ -208,12 +208,7 @@ export class Dj extends EventEmitter {
       case 'agora':
         if (!e.atual) return 'Não há nada tocando.';
         return `${e.tocando ? '▶️' : '⏸'} ${this.#descrever(e.atual)}\n${formatarTempo(e.posicao)} de ${formatarTempo(e.atual.segundos)}${this.#avisoPlayer()}`;
-      case 'fila': {
-        if (!e.fila.length) return e.radio ? `Fila vazia. Quando acabar, busco mais ${e.radio.busca}.` : 'A fila está vazia.';
-        const linhas = e.fila.slice(0, 10).map((v, i) => `${i + 1}. ${this.#descrever(v)}`);
-        if (e.fila.length > 10) linhas.push(`… e mais ${e.fila.length - 10}`);
-        return linhas.join('\n');
-      }
+      case 'fila': return this.verFila();
       case 'curtir':
         if (!e.atual) return 'Não há nada tocando.';
         this.memoria.pontuar(e.atual, 3);
@@ -548,6 +543,16 @@ export class Dj extends EventEmitter {
     }
     const plano = await this.#preparar(p, texto);
     return plano.erro ? { texto: plano.erro } : this.#sugerir(plano, texto);
+  }
+
+  /** O que toca e o que vem depois. Só consulta: não interfere no "não era isso". */
+  verFila() {
+    const { atual, fila, radio, tocando } = this.estado;
+    const agora = atual ? `${tocando ? '▶️' : '⏸'} ${this.#descrever(atual)}\n\n` : '';
+    if (!fila.length) return `${agora}${radio ? `Fila vazia. Quando acabar, busco mais ${radio.busca}.` : 'A fila está vazia.'}`;
+    const linhas = fila.slice(0, MAX_LISTADOS).map((v, i) => `${i + 1}. ${this.#descrever(v)}`);
+    if (fila.length > MAX_LISTADOS) linhas.push(`… e mais ${fila.length - MAX_LISTADOS}`);
+    return `${agora}📋 A seguir:\n${linhas.join('\n')}`;
   }
 
   /** Guarda como estava antes do pedido, para "não era isso" poder voltar. */

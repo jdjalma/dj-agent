@@ -169,5 +169,16 @@ test('Telegram: fluxo no grupo, com admin, membro comum e dono', async () => {
   await clica(agora.callback_data, 1);
   assert.equal(dj.estado.atual.videoId, 'house0');
   assert.match(ultima('editMessageText').text, /U1/);
-  assert.equal(ultima('editMessageText').reply_markup, undefined);
+  assert.deepEqual(ultima('editMessageText').reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ['q'], 'depois de escolher, só resta ver a fila');
+  const enviadas = () => chamadas.filter((c) => c.metodo === 'sendMessage').length;
+  const antes = enviadas();
+  await clica('q', 3);
+  assert.equal(enviadas(), antes, 'membro comum não vê a fila');
+  await clica('q', 2);
+  assert.match(ultima('sendMessage').text, /▶️ house0[\s\S]*A seguir:\n1\. house1/);
+  await manda('/fila', 1);
+  assert.equal(ultima('sendMessage').reply_markup, undefined);
+  await manda('não era isso', 1);
+  await manda('/agora', 1);
+  assert.ok(ultima('sendMessage').reply_markup);
 });
