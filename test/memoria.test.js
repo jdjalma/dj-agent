@@ -87,7 +87,7 @@ test('pular respeita o que você pôs na fila e a duração pedida', async () =>
   await dj.pedir('toca techno por 2 horas');
   await dj.pedir('adiciona house');
   await dj.pedir('pular');
-  assert.deepEqual(tocando(dj).slice(0, 2), ['Ritmo-1', 'house-1']);
+  assert.deepEqual(tocando(dj).slice(0, 2), ['house-1', 'g2']);
   assert.equal(dj.estado.radio, null);
 });
 

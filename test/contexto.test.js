@@ -157,3 +157,17 @@ test('limpar a fila mantém o som, pode ser desfeito e é só do dono', async ()
   await dj.eventoPlayer({ tipo: 'fim', uid });
   assert.ok(dj.estado.atual, 'o som não para quando a atual acaba');
 });
+
+test('pôr na fila respeita a ordem dos pedidos e passa na frente do que o DJ escolheu', async () => {
+  const { dj, diz } = montar();
+  await diz('toca techno');
+  const doDj = dj.estado.fila.length;
+  for (const [pedido, acao] of [['toca house', 'fim'], ['toca trance', 'fim'], ['toca dubstep', 'seguida']]) {
+    const { sugestao } = await diz(pedido);
+    const resposta = await dj.escolherSugestao(sugestao.id, acao, { controle: false });
+    if (pedido === 'toca trance') assert.match(resposta.texto, /Na fila, 2ª a tocar/);
+  }
+  assert.deepEqual(dj.estado.fila.slice(0, 3).map((x) => x.origem), ['dubstep', 'house', 'trance']);
+  assert.equal(dj.estado.fila.length, doDj + 3);
+  assert.equal(dj.estado.atual.origem, 'techno');
+});

@@ -1,15 +1,16 @@
 const $ = (id) => document.getElementById(id);
 
-// Dois decks: o próximo entra em um enquanto o atual sai no outro.
-const TROCA_FIM_S = 9;       // duração da passagem quando a música está acabando
-const TROCA_PEDIDO_S = 5;    // e quando alguém pediu a troca
+// Dois decks: o próximo carrega mudo em um enquanto o atual toca no outro. As músicas nunca soam juntas.
+const SAIDA_FIM_S = 4;       // quanto a atual leva para sumir quando está acabando
+const SAIDA_PEDIDO_S = 2.5;  // e quando alguém pediu a troca
+const ENTRADA_S = 0.6;
 const AVISO_FIM_S = 16;      // quanto antes do fim chamar a próxima (sobra tempo para carregar)
 const ESPERA_MAX_MS = 20_000;
 
 const decks = [];            // { yt, uid, ganho, posicao, aplicado }
 let ativo = 0;               // deck que o público ouve
 let entrando = null;         // { deck, desde }: carregando, ainda sem som
-let passagem = null;         // { sai, entra, t0, dur }
+let passagem = null;         // { sai, entra, fase: 'espera' | 'saindo' | 'entrando', t0, dur, de }
 let saida = null;            // { deck, t0, dur, de }: some aos poucos quando tudo acaba
 let estado = null;           // último estado recebido do servidor
 let mestre = 0;              // volume geral, que se aproxima do pedido aos poucos
@@ -32,15 +33,22 @@ function esvaziar(d) {
 
 function carregar(i, item, posicao, tocar) {
   const d = decks[i];
-  Object.assign(d, { uid: item.uid, videoId: item.videoId, posicao, ganho: 0, aplicado: 0 });
+  Object.assign(d, { uid: item.uid, videoId: item.videoId, posicao, inicio: posicao, ganho: 0, aplicado: 0 });
   d.yt.setVolume(0);
   const video = { videoId: item.videoId, startSeconds: Math.floor(posicao) };
   if (tocar) d.yt.loadVideoById(video); else d.yt.cueVideoById(video);
 }
 
+/** Quem ainda esperava para entrar sai; quem já tinha entrado fica. */
+function cancelarPassagem() {
+  if (!passagem) return;
+  if (passagem.sai !== null) esvaziar(decks[passagem.entra]);
+  else decks[passagem.entra].ganho = 1;
+  passagem = null;
+}
+
 function trocarPara(item, posicao, tocar) {
-  // Uma passagem em andamento é encerrada: quem estava entrando vira o atual.
-  if (passagem) { esvaziar(decks[passagem.sai]); decks[passagem.entra].ganho = 1; passagem = null; }
+  cancelarPassagem();
   saida = null;
   const temSom = tocandoNo(decks[ativo]);
   if (!temSom || !tocar) {
@@ -61,17 +69,49 @@ function comecou(i) {
   entrando = null;
   $('iniciar').hidden = true;
   const sai = ativo;
-  const dur = acabando ? TROCA_FIM_S : TROCA_PEDIDO_S;
   if (i === sai || !tocandoNo(decks[sai])) {
     if (i !== sai) esvaziar(decks[sai]);
-    passagem = { sai: null, entra: i, t0: performance.now(), dur: 1.5 };
+    entrar(i, 1.5);
   } else {
-    passagem = { sai, entra: i, t0: performance.now(), dur };
-    if (estado.efeito) efeito(estado.efeito, dur);
+    // Já carregou: volta ao ponto inicial e espera a atual terminar.
+    const novo = decks[i];
+    novo.yt.pauseVideo();
+    novo.yt.seekTo(novo.inicio, true);
+    passagem = { sai, entra: i, fase: 'espera', noFim: acabando };
   }
   acabando = false;
+}
+
+function entrar(i, dur) {
+  passagem = { sai: null, entra: i, fase: 'entrando', t0: performance.now(), dur };
   ativo = i;
   mostrarDeck();
+}
+
+function avancarPassagem() {
+  const agora = performance.now();
+  if (!estado.tocando) { if (passagem.t0) passagem.t0 += 50; return; }
+  if (passagem.fase === 'espera') {
+    const atual = decks[passagem.sai];
+    const resta = atual.yt.getDuration() - atual.yt.getCurrentTime();
+    if (passagem.noFim && resta > SAIDA_FIM_S + 0.3 && atual.yt.getPlayerState() !== 0) return;
+    const dur = passagem.noFim ? SAIDA_FIM_S : SAIDA_PEDIDO_S;
+    Object.assign(passagem, { fase: 'saindo', t0: agora, dur, de: atual.ganho });
+    if (estado.efeito) efeito(estado.efeito, dur * 2); // o ponto alto cai bem na troca
+    return;
+  }
+  const p = Math.min(1, (agora - passagem.t0) / 1000 / passagem.dur);
+  if (passagem.fase === 'saindo') {
+    const { sai, entra, de } = passagem;
+    decks[sai].ganho = de * Math.cos((p * Math.PI) / 2);
+    if (p < 1) return;
+    esvaziar(decks[sai]);
+    decks[entra].yt.playVideo();
+    entrar(entra, ENTRADA_S);
+    return;
+  }
+  decks[passagem.entra].ganho = Math.sin((p * Math.PI) / 2);
+  if (p === 1) passagem = null;
 }
 
 function efeito(nome, dur) {
@@ -86,16 +126,7 @@ function efeito(nome, dur) {
 setInterval(() => {
   if (!estado || decks.length < 2) return;
   mestre += Math.sign(estado.volume - mestre) * Math.min(3, Math.abs(estado.volume - mestre));
-  if (passagem) {
-    const p = Math.min(1, (performance.now() - passagem.t0) / 1000 / passagem.dur);
-    // Curva de potência constante: o volume total não cai no meio da troca.
-    decks[passagem.entra].ganho = Math.sin((p * Math.PI) / 2);
-    if (passagem.sai !== null) decks[passagem.sai].ganho = Math.cos((p * Math.PI) / 2);
-    if (p === 1) {
-      if (passagem.sai !== null) esvaziar(decks[passagem.sai]);
-      passagem = null;
-    }
-  }
+  if (passagem) avancarPassagem();
   if (saida) {
     const p = Math.min(1, (performance.now() - saida.t0) / 1000 / saida.dur);
     decks[saida.deck].ganho = saida.de * (1 - p);
@@ -124,7 +155,7 @@ function aplicar() {
 
   if (!atual) {
     if (entrando) { esvaziar(decks[entrando.deck]); entrando = null; }
-    if (passagem) { if (passagem.sai !== null) esvaziar(decks[passagem.sai]); passagem = null; }
+    cancelarPassagem();
     const d = decks[ativo];
     if (tocandoNo(d)) saida ??= { deck: ativo, t0: performance.now(), dur: acabando ? 10 : 1.5, de: d.ganho };
     else esvaziar(d);
@@ -133,7 +164,8 @@ function aplicar() {
   }
   if (!decks.some((d) => d.uid === atual.uid)) trocarPara(atual, posicao, tocando);
   else if (tocando) {
-    for (const d of decks) if (d.uid && ![1, 3].includes(d.yt.getPlayerState())) d.yt.playVideo();
+    const mudo = passagem && passagem.sai !== null ? decks[passagem.entra] : null; // espera a vez dele
+    for (const d of decks) if (d !== mudo && d.uid && ![1, 3].includes(d.yt.getPlayerState())) d.yt.playVideo();
   } else for (const d of decks) if (d.uid) d.yt.pauseVideo();
 }
 

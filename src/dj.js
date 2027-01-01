@@ -248,7 +248,7 @@ export class Dj extends EventEmitter {
       case 'semefeitos':
       case 'comefeitos':
         e.semEfeitos = p.acao === 'semefeitos'; this.#mudou();
-        return e.semEfeitos ? '🎚 Sem efeitos: só a passagem suave entre as músicas.' : '🎚 Efeitos ligados nas trocas.';
+        return e.semEfeitos ? '🎚 Sem efeitos: uma música abaixa e a outra entra.' : '🎚 Efeitos ligados nas trocas.';
       case 'errado': return this.#desfazer();
       case 'conversa': return '🎧 Tamo junto! É só pedir a próxima.';
       case 'aprendido': return this.memoria.resumo();
@@ -485,10 +485,11 @@ export class Dj extends EventEmitter {
       itens = itens.map((v) => ({ ...v, manual: true, ...(quando === 'seguida' && { seguida: true }) }));
       // Vários "em seguida" tocam na ordem em que foram pedidos.
       const fimDosSeguintes = e.fila.findIndex((v) => !v.seguida);
-      const posicao = quando === 'fim' || fimDosSeguintes < 0 ? e.fila.length : fimDosSeguintes;
+      // "Na fila" é depois do que as pessoas pediram e antes do que o DJ escolheu sozinho.
+      const posicao = quando === 'fim' ? e.fila.findLastIndex((v) => v.manual) + 1 : fimDosSeguintes < 0 ? e.fila.length : fimDosSeguintes;
       e.fila.splice(posicao, 0, ...itens);
       this.#mudou();
-      const titulo = quando === 'seguida' ? '✅ Vai tocar depois da atual' : '➕ Na fila';
+      const titulo = quando === 'seguida' ? '✅ Vai tocar depois da atual' : `📥 Na fila, ${posicao + 1}ª a tocar`;
       const pausado = e.tocando ? '' : '\n\n⏸ O som está pausado. Mande /continuar, ou /pular para ir à próxima.';
       return `${titulo}:\n${itens.map((v) => this.#descrever(v)).join('\n')}${nota}${pausado}`;
     }
@@ -590,7 +591,7 @@ export class Dj extends EventEmitter {
     };
   }
 
-  /** acao: 'agora', 'seguida', 'outra', 'errado', 'sim' ou 'nao'. Devolve uma resposta ou { alerta } se nada mudou. */
+  /** acao: 'agora', 'seguida', 'fim', 'outra', 'errado', 'sim' ou 'nao'. Devolve uma resposta ou { alerta } se nada mudou. */
   escolherSugestao(id, acao, { controle = true } = {}) {
     return this.#emOrdem(async () => {
       try {
@@ -611,7 +612,7 @@ export class Dj extends EventEmitter {
           plano.candidatos.shift();
           return this.#mostrarSugestao(id, plano);
         }
-        if (acao !== 'agora' && acao !== 'seguida') return { alerta: 'Opção desconhecida.' };
+        if (acao !== 'agora' && acao !== 'seguida' && acao !== 'fim') return { alerta: 'Opção desconhecida.' };
         if (acao === 'agora' && !controle && this.estado.atual) return { alerta: 'Só o dono pode trocar o que está tocando. Use "Tocar depois desta".' };
         this.sugestoes.delete(id);
         return { texto: await this.#lembrando(plano.texto, () => this.#aplicar(plano, acao)) };

@@ -2,7 +2,7 @@
 
 DJ pessoal de música eletrônica. Você pede pelo Telegram (ou pela página local) e ele toca sets longos do YouTube no Brave deste PC.
 
-> Projeto pessoal e experimental, sem ligação com YouTube, Telegram, Deezer ou Brave. Nas trocas, dois players do YouTube tocam juntos por alguns segundos, o que pode não estar de acordo com os termos do YouTube. Use por sua conta.
+> Projeto pessoal e experimental, sem ligação com YouTube, Telegram, Deezer ou Brave. Nas trocas, a página usa dois players do YouTube (um mudo, carregando), o que pode não estar de acordo com os termos do YouTube. Use por sua conta.
 
 ## Configurar (uma vez)
 
@@ -31,14 +31,14 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 - `só músicas` e `só sets` ficam valendo até você mandar `formato livre`.
 - Com duração, ele baixa o som e para quando os sets escolhidos acabam. Sem duração, continua no mesmo estilo.
 - `pular` leva a algo parecido com o que está tocando. Se você pediu um artista, segue nele. Sem fila, procura artistas parecidos ou outro do mesmo estilo.
-- O som não para: perto do fim, a próxima entra com passagem e efeito. Sem fila, ele escolhe algo parecido.
-- `sem efeitos` deixa só a passagem suave; `com efeitos` volta.
+- O som não para: no fim, a música abaixa, um efeito cobre a troca e a próxima entra. Duas músicas nunca tocam juntas. Sem fila, ele escolhe algo parecido.
+- `sem efeitos` tira o efeito e mantém a música abaixando; `com efeitos` volta.
 - O som sai neste PC. Ele precisa ficar ligado, com a janela do player aberta.
 - Ao reiniciar, a fila volta pausada: mande `/continuar`.
 
 ## Ouvir antes de trocar
 
-Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **Prévia** (abre no seu celular), **Copiar link**, **Tocar agora**, **Tocar depois desta** e **Ver outra sugestão**. Para ir direto: `toca agora X`, `depois toca X`. Só para ver: `prévia de X`.
+Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **Prévia** (abre no seu celular), **Copiar link**, **Tocar agora**, **Tocar depois desta**, **Pôr na fila** (depois dos outros pedidos) e **Ver outra sugestão**. Para ir direto: `toca agora X`, `depois toca X`. Só para ver: `prévia de X`.
 
 ## Usar em um grupo do Telegram
 
@@ -49,7 +49,7 @@ Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **P
 | | Você (dono) | Admins | Membros |
 |---|---|---|---|
 | Ouvir a prévia | sim | sim | sim |
-| Pedir, Tocar depois desta, Ver outra sugestão, `/fila`, `/curti` | sim | sim | não |
+| Pedir, Tocar depois desta, Pôr na fila, Ver outra sugestão, `/fila`, `/curti` | sim | sim | não |
 | Tocar agora, pular, pausar, parar, limpar a fila, volume, `/naocurti` | sim | não | não |
 
 ## O que ele aprende

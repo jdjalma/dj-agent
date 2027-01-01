@@ -3,7 +3,7 @@ import { gravarJson, lerJson } from './arquivo.js';
 
 const IDADE_MAXIMA_S = 120;
 const VALIDADE_ADMIN_MS = 60_000;
-const ESCOLHAS = { a: 'agora', s: 'seguida', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
+const ESCOLHAS = { a: 'agora', s: 'seguida', f: 'fim', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
 
 /** Decide o que fazer com a mensagem. Não consulta o Telegram: quem é admin é conferido depois. */
 export function avaliarMensagem(msg, { donoId, grupoId, bot = '', agora = Date.now() / 1000 }) {
@@ -37,6 +37,7 @@ export function teclado({ id, link, temOutra }) {
   return { inline_keyboard: [
     [{ text: '🎧 Prévia', url: link }, { text: '📋 Copiar link', copy_text: { text: link } }],
     [{ text: '▶️ Tocar agora', callback_data: `a:${id}` }, { text: '➕ Tocar depois desta', callback_data: `s:${id}` }],
+    [{ text: '📥 Pôr na fila', callback_data: `f:${id}` }],
     [...(temOutra ? [{ text: '🔄 Ver outra sugestão', callback_data: `o:${id}` }] : []), { text: '❌ Não era isso', callback_data: `x:${id}` }],
   ] };
 }
