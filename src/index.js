@@ -15,7 +15,7 @@ if (!config.youtubeKey) {
 }
 
 const dj = new Dj({
-  youtube: criarYoutube({ chave: config.youtubeKey, regiao: config.regiao }),
+  youtube: criarYoutube({ chave: config.youtubeKey, regiao: config.regiao, arquivo: fileURLToPath(new URL('../dados/buscas.json', import.meta.url)) }),
   interpretar: criarInterprete(config),
   similares: criarDeezer(),
   memoria: new Memoria(fileURLToPath(new URL('../dados/memoria.json', import.meta.url))),

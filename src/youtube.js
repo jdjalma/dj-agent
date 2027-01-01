@@ -1,9 +1,26 @@
+import { gravarJson, lerJson } from './arquivo.js';
 import { ehOutroEstilo, formatoNatural } from './estilos.js';
 import { estiloDoVideo } from './interpretar.js';
 
 const API = 'https://www.googleapis.com/youtube/v3';
 const MAX_PLAYLIST = 200;
-const VALIDADE_CACHE_MS = 6 * 3600_000;
+const DIA_MS = 24 * 3600_000;
+const VALIDADE_CACHE_MS = 7 * DIA_MS;
+const VALIDADE_CURTA_MS = DIA_MS;      // lançamentos mudam rápido
+const VALIDADE_VAZIA_MS = 3600_000;    // não achou nada: vale tentar de novo logo
+const GUARDAR_MS = 30 * DIA_MS;        // sem cota, um resultado antigo é melhor que nenhum
+const MAX_CACHE = 200;
+
+const chaveDe = (busca, modo) => `${modo}:${busca.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()}`;
+const validade = (chave, { videos }) => (!videos.length ? VALIDADE_VAZIA_MS : /nova musica$/.test(chave) ? VALIDADE_CURTA_MS : VALIDADE_CACHE_MS);
+
+/** A cota diária renova à meia-noite do Pacífico. Devolve a hora local, como "5h". */
+export function horaDaRenovacao(agora = new Date()) {
+  const la = new Date(agora.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+  const falta = new Date(la).setHours(24, 0, 0, 0) - la;
+  const quando = new Date(Math.round((agora.getTime() + falta) / 60_000) * 60_000);
+  return `${quando.getHours()}h${quando.getMinutes() ? String(quando.getMinutes()).padStart(2, '0') : ''}`;
+}
 
 export function duracaoIso(iso = '') {
   const m = iso.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
@@ -43,8 +60,18 @@ const FILTROS = {
   faixa: { maxResults: '10' },
 };
 
-export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
-  const cache = new Map();
+/** arquivo: onde guardar as buscas, para não gastar cota de novo ao reiniciar. */
+export function criarYoutube({ chave, regiao = 'BR', arquivo, fetchImpl = fetch }) {
+  const cache = new Map(Object.entries(arquivo ? lerJson(arquivo) : {}).filter(([, v]) => Array.isArray(v?.videos) && Date.now() - v.em < GUARDAR_MS));
+  const valido = (k) => { const s = cache.get(k); return s && Date.now() - s.em < validade(k, s) ? s : null; };
+
+  function guardar(k, videos) {
+    cache.delete(k); // volta para o fim: os mais antigos saem primeiro
+    cache.set(k, { em: Date.now(), videos });
+    while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
+    if (!arquivo) return;
+    try { gravarJson(arquivo, Object.fromEntries(cache)); } catch (e) { console.warn(`[youtube] não guardei a busca: ${e.code}`); }
+  }
 
   async function chamar(recurso, params) {
     const r = await fetchImpl(`${API}/${recurso}?${new URLSearchParams(params)}`, {
@@ -58,7 +85,15 @@ export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
     const erro = (await r.json().catch(() => ({}))).error;
     const motivo = erro?.errors?.[0]?.reason ?? '';
     console.error(`[youtube] ${recurso}: HTTP ${r.status} ${motivo} ${erro?.message ?? ''}`);
-    if (/quota|rateLimit/i.test(motivo) || r.status === 429) throw new Error('A cota diária de buscas do YouTube acabou. Você ainda pode mandar links.');
+    if (/quota|limit/i.test(motivo) || r.status === 429) {
+      const unidade = erro?.details?.find((d) => d.metadata?.quota_unit)?.metadata.quota_unit ?? '';
+      // O mesmo código serve para o limite do dia e o de curta duração; a unidade ("1/d/…", "1/min/…") diz qual é.
+      const doDia = unidade ? unidade.includes('/d/') : /quotaExceeded|dailyLimit/i.test(motivo);
+      console.error(`[youtube] limite ${doDia ? 'diário' : 'de curta duração'} ${unidade}`);
+      throw Object.assign(new Error(doDia
+        ? `As buscas gratuitas do YouTube acabaram por hoje. Voltam às ${horaDaRenovacao()}. Até lá, mande links ou repita pedidos recentes.`
+        : 'Muitas buscas em pouco tempo. Espere um minuto e peça de novo.'), { limite: true });
+    }
     if (r.status === 400 || r.status === 403) throw new Error('O YouTube recusou a chave. Confira YOUTUBE_API_KEY e se a YouTube Data API v3 está ativada.');
     throw Object.assign(new Error('O YouTube não respondeu à busca. Tente de novo.'), { status: r.status });
   }
@@ -77,6 +112,8 @@ export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
   }
 
   return {
+    /** Esta busca já está guardada e não gasta cota? */
+    temGuardada: (busca, modo = 'set') => Boolean(valido(chaveDe(busca, modo))),
     async porId(videoId) {
       return (await detalhes([videoId]))[0];
     },
@@ -101,22 +138,33 @@ export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
       return { titulo: (info.items?.[0]?.snippet.title ?? 'Playlist').replace(/^Album - /, ''), videos: videos.flat(), total };
     },
     async buscar(busca, modo = 'set') {
-      const chaveCache = `${modo}:${busca}`;
-      const salvo = cache.get(chaveCache);
-      if (salvo && Date.now() - salvo.em < VALIDADE_CACHE_MS) return salvo.videos;
-      const { items = [] } = await chamar('search', {
-        part: 'id', type: 'video', videoEmbeddable: 'true', regionCode: regiao,
-        ...FILTROS[modo],
-        // O filtro "medium" só traz de 4 a 20 min: bom para eletrônica, mas esconde a maioria das músicas de 3 min.
-        ...(modo === 'faixas' && formatoNatural(busca) === 'faixas' && { videoDuration: 'any' }),
-        // Rock, pagode etc. não têm "dj set": o equivalente são as coletâneas.
-        q: modo !== 'set' ? busca : ehOutroEstilo(busca) ? `${busca} as melhores mix` : `${busca} dj set`,
-      });
-      let videos = await detalhes(items.map((i) => i.id.videoId).filter(Boolean));
-      if (modo === 'faixas') videos = soFaixas(videos);
-      if (modo === 'set') videos = videos.filter((v) => !/\b(how to|tutorial|reaction|react)\b/i.test(v.titulo));
-      cache.set(chaveCache, { em: Date.now(), videos });
-      return videos;
+      const k = chaveDe(busca, modo);
+      const salvo = valido(k);
+      if (salvo) return salvo.videos;
+      try {
+        const videos = await procurar(busca, modo);
+        guardar(k, videos);
+        return videos;
+      } catch (e) {
+        const antigo = cache.get(k);
+        if (e.limite && antigo?.videos.length) return antigo.videos;
+        throw e;
+      }
     },
   };
+
+  async function procurar(busca, modo) {
+    const { items = [] } = await chamar('search', {
+      part: 'id', type: 'video', videoEmbeddable: 'true', regionCode: regiao,
+      ...FILTROS[modo],
+      // O filtro "medium" só traz de 4 a 20 min: bom para eletrônica, mas esconde a maioria das músicas de 3 min.
+      ...(modo === 'faixas' && formatoNatural(busca) === 'faixas' && { videoDuration: 'any' }),
+      // Rock, pagode etc. não têm "dj set": o equivalente são as coletâneas.
+      q: modo !== 'set' ? busca : ehOutroEstilo(busca) ? `${busca} as melhores mix` : `${busca} dj set`,
+    });
+    let videos = await detalhes(items.map((i) => i.id.videoId).filter(Boolean));
+    if (modo === 'faixas') videos = soFaixas(videos);
+    if (modo === 'set') videos = videos.filter((v) => !/\b(how to|tutorial|reaction|react)\b/i.test(v.titulo));
+    return videos;
+  }
 }

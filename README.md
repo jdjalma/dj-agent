@@ -66,6 +66,10 @@ Fica em `dados/memoria.json`, só neste PC.
 
 Com -3, o vídeo não toca mais e o artista sai das sugestões de parecidos (mas ainda toca se você pedir pelo nome). `/aprendido` mostra, `/esquecer nome` apaga e `/falhas` lista os pedidos não atendidos.
 
+## Limite de buscas
+
+O YouTube dá cerca de 100 buscas gratuitas por dia. Para render mais, os resultados ficam guardados por 7 dias em `dados/buscas.json`, e links quase não gastam. Se acabar, ele avisa a hora em que volta e usa o que já buscou.
+
 ## IA local (opcional)
 
 Sem IA, os pedidos são entendidos por regras. Para pedidos mais livres, instale o [Ollama](https://ollama.com/), baixe um modelo e preencha `OLLAMA_MODEL` no `.env`. Se o Ollama falhar, as regras assumem.

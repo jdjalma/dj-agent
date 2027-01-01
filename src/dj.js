@@ -22,6 +22,9 @@ const PULOU_CEDO_S = 180;
 const MAX_BUSCAS_PARECIDOS = 5;
 const ARTISTAS_POR_PEDIDO = 3;
 const QUANTIDADE = { set: 3, faixas: 10 };
+// Uma rodada de parecidos gasta até 5 buscas, então rende uma fila maior.
+const QUANTIDADE_PARECIDOS = { set: 6, faixas: 15 };
+const CANDIDATOS_PARECIDOS = 12;
 const QUANTIDADE_ADICIONAR = { set: 1, faixas: 5 };
 const DURACAO_MAX_FAIXA_S = 900;
 
@@ -312,7 +315,7 @@ export class Dj extends EventEmitter {
       }
       if (achado) {
         const restante = Math.max(0, atual.segundos - e.posicao) + e.fila.reduce((s, v) => s + v.segundos, 0);
-        const novos = escolher(achado.videos, { quantidade: QUANTIDADE[modo], minutos: e.comDuracao ? Math.max(1, restante / 60) : undefined })
+        const novos = escolher(achado.videos, { quantidade: QUANTIDADE_PARECIDOS[modo], minutos: e.comDuracao ? Math.max(1, restante / 60) : undefined })
           .map((v) => ({ ...v, uid: randomUUID() }));
         // O que você pôs na fila continua nela, logo depois da próxima.
         e.fila = [...novos.slice(0, 1), ...e.fila.filter((v) => v.manual), ...novos.slice(1)];
@@ -380,7 +383,12 @@ export class Dj extends EventEmitter {
       listas.push(lista);
     }
     const achados = [];
-    for (const nome of this.memoria.ordenarCandidatos(listas, citados).slice(0, MAX_BUSCAS_PARECIDOS)) {
+    const candidatos = this.memoria.ordenarCandidatos(listas, citados).slice(0, CANDIDATOS_PARECIDOS);
+    const gratis = (nome) => this.youtube.temGuardada?.(nome, modo) ?? false;
+    let gastas = 0;
+    // Entre os mais parecidos, primeiro os que já foram buscados: não gastam cota.
+    for (const nome of [...candidatos.filter(gratis), ...candidatos.filter((n) => !gratis(n))]) {
+      if (!gratis(nome) && ++gastas > MAX_BUSCAS_PARECIDOS) break;
       try {
         // A busca do YouTube é aproximada: só vale vídeo que cita mesmo o artista.
         const videos = (await this.#procurar(nome, modo))
@@ -675,7 +683,7 @@ export class Dj extends EventEmitter {
     if (!e.fila.length && e.radio) {
       try {
         const { videos } = await this.#buscar(e.radio);
-        e.fila = escolher(videos.filter((v) => v.videoId !== e.atual?.videoId), { jaTocados: new Set(e.historico), quantidade: QUANTIDADE[e.radio.modo ?? 'set'] }).map((v) => ({ ...v, uid: randomUUID() }));
+        e.fila = escolher(videos.filter((v) => v.videoId !== e.atual?.videoId), { jaTocados: new Set(e.historico), quantidade: (e.radio.artistas ? QUANTIDADE_PARECIDOS : QUANTIDADE)[e.radio.modo ?? 'set'] }).map((v) => ({ ...v, uid: randomUUID() }));
       } catch (erro) {
         this.emit('aviso', `⚠️ ${mensagemPublica(erro)}`);
       }
@@ -692,7 +700,7 @@ export class Dj extends EventEmitter {
     try {
       const achado = await this.#acharSemelhantes(e.atual, modo)
         ?? { videos: (await this.#procurar(ESTILO_PADRAO, modo)).filter((v) => v.videoId !== e.atual.videoId), radio: { busca: ESTILO_PADRAO, modo } };
-      e.fila = achado.videos.slice(0, QUANTIDADE[modo]).map((v) => ({ ...v, uid: randomUUID() }));
+      e.fila = achado.videos.slice(0, QUANTIDADE_PARECIDOS[modo]).map((v) => ({ ...v, uid: randomUUID() }));
       if (e.fila.length) e.radio = achado.radio;
     } catch (erro) {
       this.emit('aviso', `⚠️ ${mensagemPublica(erro)} Enquanto isso, repito o que já tocou.`);
