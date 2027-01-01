@@ -207,7 +207,7 @@ test('Telegram: fluxo no grupo, com admin, membro comum e dono', async () => {
   await clica('q', 2);
   assert.match(ultima('sendMessage').text, /▶️ house0[\s\S]*A seguir:\n1\. house1/);
   await manda('/fila', 1);
-  assert.deepEqual(ultima('sendMessage').reply_markup.inline_keyboard.flat().map((b) => b.callback_data), [...dj.estado.fila.map((x) => `p:${x.uid}`), 'm', 'g']);
+  assert.deepEqual(ultima('sendMessage').reply_markup.inline_keyboard.flat().map((b) => b.callback_data), [...dj.estado.fila.map((x) => `p:${x.uid}`), 'm', 'g', 'u']);
   dj.estado.fila = Array.from({ length: 30 }, (_, i) => ({ ...v(`x${i}`), uid: `x${i}` }));
   const ordem = ids(dj);
   await clica('m', 2);

@@ -5,6 +5,7 @@ import { MAX_LISTADOS } from './dj.js';
 const IDADE_MAXIMA_S = 120;
 const VALIDADE_ADMIN_MS = 60_000;
 const VER_FILA = { text: '📋 Ver fila', callback_data: 'q' };
+const SUGESTOES = { text: '✨ Sugestões', callback_data: 'u' };
 const ARRUMAR = { m: { texto: '🔀 Misturar', pedido: 'embaralhar', feito: '🔀 Fila misturada' }, g: { texto: '🎤 Por artista', pedido: 'porartista', feito: '🎤 Fila organizada por artista' } };
 const ESCOLHAS = { a: 'agora', s: 'seguida', f: 'fim', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
 
@@ -53,7 +54,14 @@ function tecladoFila(fila, inicio) {
     ...(fila.length > inicio + MAX_LISTADOS ? [{ text: 'Próximas ▶️', callback_data: `l:${inicio + MAX_LISTADOS}` }] : []),
   ];
   const acoes = fila.length > 1 ? Object.entries(ARRUMAR).map(([k, a]) => ({ text: a.texto, callback_data: k })) : [];
-  return { inline_keyboard: [numeros.slice(0, 5), numeros.slice(5), paginas, acoes].filter((l) => l.length) };
+  return { inline_keyboard: [numeros.slice(0, 5), numeros.slice(5), paginas, acoes, [SUGESTOES]].filter((l) => l.length) };
+}
+
+/** Um número por sugestão que ainda não foi para a fila. */
+function tecladoLista({ id, itens }) {
+  const numeros = itens.flatMap((v, i) => (v.posta ? [] : [{ text: `➕ ${i + 1}`, callback_data: `+:${id}:${i}` }]));
+  const acoes = [...(numeros.length ? [{ text: '📥 Todas', callback_data: `+:${id}:todas` }] : []), { ...SUGESTOES, text: '🔄 Outras' }, VER_FILA];
+  return { inline_keyboard: [numeros.slice(0, 5), numeros.slice(5), acoes].filter((l) => l.length) };
 }
 
 const tecladoSimNao = ({ id }) => ({ inline_keyboard: [[{ text: '✅ Sim', callback_data: `y:${id}` }, { text: '❌ Não', callback_data: `n:${id}` }]] });
@@ -79,7 +87,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
   }
   const tentar = (metodo, corpo) => chamar(metodo, corpo).catch((e) => console.error(`[telegram] ${metodo} falhou: ${e.message}`));
 
-  const conteudo = ({ texto, sugestao, confirmacao, comFila, teclas }) => ({
+  const conteudo = ({ texto, sugestao, confirmacao, comFila, lista, teclas = lista && tecladoLista(lista) }) => ({
     text: texto.slice(0, 4000),
     link_preview_options: sugestao ? { url: sugestao.link, prefer_small_media: true } : { is_disabled: true },
     ...(sugestao && { reply_markup: teclado(sugestao) }),
@@ -152,7 +160,17 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
       // Mensagem nova: a sugestão continua lá para ser escolhida.
       return responder(q.message, mensagemFila());
     }
-    const [letra, id] = String(q.data).split(':');
+    if (q.data === SUGESTOES.callback_data) {
+      await avisar(); // procurar leva alguns segundos
+      return responder(q.message, await dj.pedirComPrevia('sugestoes', { controle: dono }));
+    }
+    const [letra, id, qual] = String(q.data).split(':');
+    if (letra === '+') {
+      const r = await dj.escolherSugestao(id, qual, { controle: dono });
+      if (r.alerta) return avisar(r.alerta);
+      await tentar('answerCallbackQuery', { callback_query_id: q.id, text: '📥 Na fila' });
+      return tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo(r) });
+    }
     const atualizarFila = async (inicio, aviso) => {
       await tentar('answerCallbackQuery', { callback_query_id: q.id, ...(aviso && { text: aviso }) });
       return tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo(mensagemFila(inicio)) });
@@ -179,7 +197,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     usuario = (await chamar('getMe')).username;
     await chamar('setMyCommands', { commands: [
       ['tocar', 'Ex.: /tocar algo parecido com Day Din'], ['agora', 'O que está tocando'], ['fila', 'Próximos'], ['pular', 'Próximo'], ['anterior', 'Voltar à anterior'],
-      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['aleatorio', 'Embaralhar a fila'], ['porartista', 'Organizar a fila por artista'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
+      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['sugestoes', 'O que combina com a fila'], ['completar', 'Completar a fila com o que combina'], ['agente', 'Ligar ou desligar o agente, que completa a fila sozinho'], ['aleatorio', 'Embaralhar a fila'], ['porartista', 'Organizar a fila por artista'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
       ['curti', 'Gostei deste'], ['naocurti', 'Não tocar mais este'], ['aprendido', 'O que já aprendi'],
       ['falhas', 'Pedidos que não entendi'], ['ajuda', 'Exemplos de pedidos'],
     ].map(([command, description]) => ({ command, description })) });

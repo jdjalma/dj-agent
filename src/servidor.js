@@ -32,8 +32,8 @@ async function lerJson(req) {
 export function criarServidor(dj, porta) {
   let player = null; // só a última página aberta toca, para não sair som dobrado
 
-  const publico = ({ atual, fila, tocando, volume, posicao, semEfeitos }) => ({
-    atual, fila, tocando, volume, posicao, efeito: atual && !semEfeitos ? efeitoPara(atual) : null,
+  const publico = ({ atual, fila, tocando, volume, posicao, semEfeitos, agente }) => ({
+    atual, fila, tocando, volume, posicao, agente: Boolean(agente), efeito: atual && !semEfeitos ? efeitoPara(atual) : null,
   });
   const enviar = (res, evento, dados) => res.write(`event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`);
   dj.on('estado', (e) => player && enviar(player, 'estado', publico(e)));

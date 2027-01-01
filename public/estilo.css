@@ -19,7 +19,10 @@ button:hover { background: #272d33; }
 :focus-visible { outline: 2px solid #5ad1b3; outline-offset: 2px; }
 #iniciar { width: 100%; margin-top: 12px; background: #5ad1b3; color: #08110e; font-weight: 600; }
 ol { padding-left: 1.5em; margin: 0; color: #c5ccd2; }
-#fila button { width: 100%; padding: 6px 8px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
-#fila button:hover { background: #272d33; }
+#agente[aria-pressed="true"] { border-color: #5ad1b3; color: #5ad1b3; }
+button:disabled { opacity: .6; cursor: default; }
+#lista .controles { margin-top: 8px; }
+#fila button, #lista-itens button { width: 100%; padding: 6px 8px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+#fila button:hover, #lista-itens button:hover { background: #272d33; }
 .dica { color: #9aa4ad; margin: 0 0 8px; }
 #previa-video iframe { width: 320px; max-width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; }

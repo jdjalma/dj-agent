@@ -54,6 +54,9 @@ export function soFaixas(videos) {
   });
 }
 
+// Canais misturam clipes com bastidores: episódios e vídeos cheios de hashtags não são música.
+const EXTRA_DE_CANAL = /\b(?:ep|temp)\.\s?\d|\bepis[oó]dio\b|#\w+.*#\w+|\b(?:making of|bastidores|behind the scenes)\b/i;
+
 /** Deixa só os mixes longos. */
 const soSets = (videos) => videos.filter((v) => v.segundos > 1200 && !/\b(podcast|interview|entrevista|tutorial|how to|reaction|react|documentary|review)\b/i.test(v.titulo));
 
@@ -156,7 +159,7 @@ export function criarYoutube({ chave, regiao = 'BR', arquivo, fetchImpl = fetch 
       const envios = canal.contentDetails?.relatedPlaylists?.uploads;
       const lista = envios ? await lerLista(envios) : null;
       const nome = canal.snippet.title.replace(/\s*-\s*topic$|\s+(?:official|oficial)(?:\s+channel)?$|\s*vevo$/i, '').trim();
-      return { nome: nome || canal.snippet.title, videos: (modo === 'set' ? soSets : soFaixas)(await emLotes(lista?.ids ?? [])) };
+      return { nome: nome || canal.snippet.title, videos: (modo === 'set' ? soSets : soFaixas)(await emLotes(lista?.ids ?? [])).filter((v) => !EXTRA_DE_CANAL.test(v.titulo)) };
     },
     async buscar(busca, modo = 'set') {
       const k = chaveDe(busca, modo);

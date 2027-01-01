@@ -165,6 +165,8 @@ function aplicar() {
   $('titulo').textContent = atual?.titulo ?? 'Nada tocando';
   $('situacao').textContent = !atual ? 'Faça um pedido' : `${tocando ? 'Tocando' : 'Pausado'} · ${atual.canal} · volume ${volume}%`;
   mostrarFila(fila);
+  $('agente').setAttribute('aria-pressed', estado.agente);
+  $('agente').textContent = estado.agente ? 'Agente ligado' : 'Agente desligado';
   document.title = atual && tocando ? `▶ ${atual.titulo}` : 'dj-agent';
   if (decks.length < 2) return;
 
@@ -256,9 +258,26 @@ setInterval(() => {
 
 let sugestao = null;
 let confirmacao = null;
+let lista = null;
+
+function mostrarLista(nova) {
+  lista = nova ?? null;
+  $('lista').hidden = !lista;
+  $('lista-itens').replaceChildren(...(lista?.itens ?? []).map((v, i) => {
+    const botao = Object.assign(document.createElement('button'), { type: 'button', textContent: `${v.posta ? '✅' : '➕'} ${v.titulo}`, disabled: v.posta });
+    botao.addEventListener('click', () => enviar('/api/escolha', { id: lista.id, acao: String(i) }));
+    const item = document.createElement('li');
+    item.append(botao);
+    return item;
+  }));
+  $('lista-todas').disabled = !lista || lista.itens.every((v) => v.posta);
+}
+$('lista-todas').addEventListener('click', () => lista && enviar('/api/escolha', { id: lista.id, acao: 'todas' }));
 
 function mostrar(d) {
-  $('resposta').textContent = d.texto ?? d.alerta ?? d.erro;
+  // A lista já mostra os títulos: repetir o texto seria ruído.
+  $('resposta').textContent = d.lista ? '✨ Combinam com a sua fila. Clique para pôr na fila:' : d.texto ?? d.alerta ?? d.erro;
+  mostrarLista(d.lista);
   sugestao = d.sugestao ?? null;
   confirmacao = d.confirmacao ?? null;
   $('sugestao').hidden = !sugestao;

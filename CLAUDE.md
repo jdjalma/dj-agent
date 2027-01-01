@@ -36,6 +36,7 @@ Não há dependências, build nem linter: só Node >= 22.9 e ES modules. Mantenh
 - **O som não para sozinho**, exceto quando a pessoa pediu um tempo (`comDuracao`).
 - **Duas músicas nunca soam juntas:** em `public/player.js` há dois decks, e o próximo carrega mudo até o atual terminar de sumir.
 - **Cota do YouTube:** cerca de 100 buscas por dia. Novas chamadas a `search` precisam passar pelo cache de `buscar()`; prefira o que já está guardado (`temGuardada`) e o canal do artista (`#doCanal`), que não conta como busca.
+- **Sugestões e agente nunca pesquisam:** `#combinaComFila` só usa `#gratisDe` (buscas guardadas e canais). A procura leva segundos, então roda fora da cadeia `#emOrdem`, e só a inclusão na fila entra nela.
 - **Erros visíveis:** só `new Error('mensagem')` simples, sem `code`, chega ao usuário (`mensagemPublica`). Escreva essas mensagens para quem usa; as demais viram um aviso genérico.
 
 ## Segurança
