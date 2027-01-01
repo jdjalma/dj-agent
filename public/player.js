@@ -1,16 +1,15 @@
 const $ = (id) => document.getElementById(id);
 
 // Dois decks: o próximo carrega mudo em um enquanto o atual toca no outro. As músicas nunca soam juntas.
-const SAIDA_FIM_S = 4;       // quanto a atual leva para sumir quando está acabando
-const SAIDA_PEDIDO_S = 2.5;  // e quando alguém pediu a troca
-const ENTRADA_S = 0.6;
+const SEM_EFEITO = { curva: 'suave', bpm: 120, duracao: 4, entrada: 0.6 };
+const SAIDA_PEDIDO_S = 3;    // quem pediu a troca não espera mais que isso para a atual sumir
 const AVISO_FIM_S = 16;      // quanto antes do fim chamar a próxima (sobra tempo para carregar)
 const ESPERA_MAX_MS = 20_000;
 
 const decks = [];            // { yt, uid, ganho, posicao, aplicado }
 let ativo = 0;               // deck que o público ouve
 let entrando = null;         // { deck, desde }: carregando, ainda sem som
-let passagem = null;         // { sai, entra, fase: 'espera' | 'saindo' | 'entrando', t0, dur, de }
+let passagem = null;         // { sai, entra, fase: 'espera' | 'saindo' | 'entrando', t0, dur, de, troca }
 let saida = null;            // { deck, t0, dur, de }: some aos poucos quando tudo acaba
 let estado = null;           // último estado recebido do servidor
 let mestre = 0;              // volume geral, que se aproxima do pedido aos poucos
@@ -77,7 +76,10 @@ function comecou(i) {
     const novo = decks[i];
     novo.yt.pauseVideo();
     novo.yt.seekTo(novo.inicio, true);
-    passagem = { sai, entra: i, fase: 'espera', noFim: acabando };
+    const troca = estado.troca ?? SEM_EFEITO;
+    let dur = troca.duracao;
+    if (!acabando) while (dur > SAIDA_PEDIDO_S) dur /= 2; // pela metade, continua no andamento
+    passagem = { sai, entra: i, fase: 'espera', noFim: acabando, troca, dur };
   }
   acabando = false;
 }
@@ -94,31 +96,30 @@ function avancarPassagem() {
   if (passagem.fase === 'espera') {
     const atual = decks[passagem.sai];
     const resta = atual.yt.getDuration() - atual.yt.getCurrentTime();
-    if (passagem.noFim && resta > SAIDA_FIM_S + 0.3 && atual.yt.getPlayerState() !== 0) return;
-    const dur = passagem.noFim ? SAIDA_FIM_S : SAIDA_PEDIDO_S;
-    Object.assign(passagem, { fase: 'saindo', t0: agora, dur, de: atual.ganho });
-    if (estado.efeito) efeito(estado.efeito, dur * 2); // o ponto alto cai bem na troca
+    if (passagem.noFim && resta > passagem.dur + 0.3 && atual.yt.getPlayerState() !== 0) return;
+    Object.assign(passagem, { fase: 'saindo', t0: agora, de: atual.ganho });
+    if (passagem.troca.efeito) efeito(passagem.troca, passagem.dur);
     return;
   }
   const p = Math.min(1, (agora - passagem.t0) / 1000 / passagem.dur);
   if (passagem.fase === 'saindo') {
-    const { sai, entra, de } = passagem;
-    decks[sai].ganho = de * Math.cos((p * Math.PI) / 2);
+    const { sai, entra, de, dur, troca } = passagem;
+    decks[sai].ganho = de * Efeitos.saida(troca.curva, p, dur, troca.bpm);
     if (p < 1) return;
     esvaziar(decks[sai]);
     decks[entra].yt.playVideo();
-    entrar(entra, ENTRADA_S);
+    entrar(entra, troca.entrada);
     return;
   }
   decks[passagem.entra].ganho = Math.sin((p * Math.PI) / 2);
   if (p === 1) passagem = null;
 }
 
-function efeito(nome, dur) {
+function efeito(troca, dur) {
   try {
     audio ??= new AudioContext();
     audio.resume();
-    Efeitos.tocar(audio, nome, dur, (estado.volume / 100) * 0.6);
+    Efeitos.tocar(audio, troca, dur, (estado.volume / 100) * 0.6);
   } catch (e) { console.warn('efeito', e.message); }
 }
 
@@ -147,13 +148,14 @@ function mostrarBloqueio() {
 let filaNaTela = '';
 function mostrarFila(fila) {
   // Só redesenha quando muda, para não perder o foco de quem navega pelo teclado.
-  const agora = fila.map((v) => v.uid).join();
+  const agora = fila.map((v) => v.uid + v.som).join();
   if (agora === filaNaTela) return;
   filaNaTela = agora;
   $('fila').replaceChildren(...fila.map((v) => {
     const botao = Object.assign(document.createElement('button'), { type: 'button', textContent: v.titulo, title: 'Tocar agora' });
     botao.addEventListener('click', () => enviar('/api/fila', { uid: v.uid }));
     const item = document.createElement('li');
+    botao.append(Object.assign(document.createElement('small'), { textContent: ` ${v.som}` }));
     item.append(botao);
     return item;
   }));
@@ -163,7 +165,7 @@ function aplicar() {
   if (!estado) return;
   const { atual, fila, tocando, volume, posicao } = estado;
   $('titulo').textContent = atual?.titulo ?? 'Nada tocando';
-  $('situacao').textContent = !atual ? 'Faça um pedido' : `${tocando ? 'Tocando' : 'Pausado'} · ${atual.canal} · volume ${volume}%`;
+  $('situacao').textContent = !atual ? 'Faça um pedido' : `${tocando ? 'Tocando' : 'Pausado'} · ${atual.canal} · ${atual.som} · volume ${volume}%`;
   mostrarFila(fila);
   $('agente').setAttribute('aria-pressed', estado.agente);
   $('agente').textContent = estado.agente ? 'Agente ligado' : 'Agente desligado';

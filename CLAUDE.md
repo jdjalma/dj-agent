@@ -22,7 +22,7 @@ Não há dependências, build nem linter: só Node >= 22.9 e ES modules. Mantenh
 3. `src/dj.js` executa: `#preparar` acha os candidatos sem mexer no som, e `#aplicar` põe para tocar ou na fila. Se algo já toca, o pedido vira sugestão com botões, resolvida em `escolherSugestao`.
 4. `Dj` emite `estado`; o servidor repassa por SSE (`/api/eventos`) e `public/player.js` toca. A página devolve `posicao`, `fim`, `erro` e `bloqueado` em `/api/player`.
 
-`src/index.js` monta tudo. `Dj` recebe `youtube`, `interpretar`, `similares` e `memoria` prontos, o que permite testar com objetos falsos; os clientes HTTP aceitam `fetchImpl`.
+`src/index.js` monta tudo. `Dj` recebe `youtube`, `interpretar`, `similares`, `memoria` e `analise` prontos, o que permite testar com objetos falsos; os clientes HTTP aceitam `fetchImpl`.
 
 ## Regras que o código supõe
 
@@ -34,6 +34,11 @@ Não há dependências, build nem linter: só Node >= 22.9 e ES modules. Mantenh
 - **Tocar agora não apaga a fila:** música, link ou lista entra na frente; um novo estilo descarta só o que não é `manual`.
 - **Pular segue a fila**, mesmo a que o DJ escolheu. Só com ela vazia é que procura parecidos.
 - **O som não para sozinho**, exceto quando a pessoa pediu um tempo (`comDuracao`).
+- **Misturar não é sortear:** `misturar` monta um set com `montarSet` (`src/mixagem.js`); só `embaralhar` é aleatório. O `momento` de cada item (abertura, subida, pico, respiro, despedida) também orienta a troca.
+- **Na mistura, o andamento manda:** `atrito` pesa a quebra de BPM acima de energia e estilo. O set montado antes de medir tudo é refeito em `#refinarSet`, se a fila estiver intacta.
+- **BPM pode faltar:** `perfilDe(v)` usa, nesta ordem, o que a pessoa ensinou (`memoria.bpms`), o título, o Deezer, o que foi ensinado de outras do mesmo artista e o típico do estilo (os dois últimos com `estimado: true`).
+- **Deezer:** os termos proíbem montar base com os dados dele, copiar ou analisar o áudio. O BPM fica só na memória (`src/analise.js`): não grave em disco nem baixe as prévias. Estilo novo em `src/estilos.js` precisa de uma linha em `TIPICO`.
+- **Troca entre músicas:** `#prepararTroca` escolhe o efeito quando o `uid` muda; `public/efeitos.js` o sintetiza e define a curva de saída. O YouTube não deixa filtrar o áudio do vídeo: só o volume é controlável. Efeito novo entra em `EFEITOS` e `REPERTORIO`, e no `REPERTORIO` da página.
 - **Duas músicas nunca soam juntas:** em `public/player.js` há dois decks, e o próximo carrega mudo até o atual terminar de sumir.
 - **Cota do YouTube:** cerca de 100 buscas por dia. Novas chamadas a `search` precisam passar pelo cache de `buscar()`; prefira o que já está guardado (`temGuardada`) e o canal do artista (`#doCanal`), que não conta como busca.
 - **Sugestões e agente nunca pesquisam:** `#combinaComFila` só usa `#gratisDe` (buscas guardadas e canais). A procura leva segundos, então roda fora da cadeia `#emOrdem`, e só a inclusão na fila entra nela.

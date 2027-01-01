@@ -6,7 +6,7 @@ const IDADE_MAXIMA_S = 120;
 const VALIDADE_ADMIN_MS = 60_000;
 const VER_FILA = { text: '📋 Ver fila', callback_data: 'q' };
 const SUGESTOES = { text: '✨ Sugestões', callback_data: 'u' };
-const ARRUMAR = { m: { texto: '🔀 Misturar', pedido: 'embaralhar', feito: '🔀 Fila misturada' }, g: { texto: '🎤 Por artista', pedido: 'porartista', feito: '🎤 Fila organizada por artista' } };
+const ARRUMAR = { m: { texto: '🔀 Misturar', pedido: 'misturar', feito: '🎛 Set montado por BPM, energia e clima' }, g: { texto: '🎤 Por artista', pedido: 'porartista', feito: '🎤 Fila organizada por artista' } };
 const ESCOLHAS = { a: 'agora', s: 'seguida', f: 'fim', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
 
 /** Decide o que fazer com a mensagem. Não consulta o Telegram: quem é admin é conferido depois. */
@@ -197,7 +197,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     usuario = (await chamar('getMe')).username;
     await chamar('setMyCommands', { commands: [
       ['tocar', 'Ex.: /tocar algo parecido com Day Din'], ['agora', 'O que está tocando'], ['fila', 'Próximos'], ['pular', 'Próximo'], ['anterior', 'Voltar à anterior'],
-      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['sugestoes', 'O que combina com a fila'], ['completar', 'Completar a fila com o que combina'], ['agente', 'Ligar ou desligar o agente, que completa a fila sozinho'], ['aleatorio', 'Embaralhar a fila'], ['porartista', 'Organizar a fila por artista'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
+      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['sugestoes', 'O que combina com a fila'], ['completar', 'Completar a fila com o que combina'], ['agente', 'Ligar ou desligar o agente, que completa a fila sozinho'], ['misturar', 'Montar um set com a fila'], ['bpm', 'Ver o BPM, ou ensinar: /bpm 150'], ['aleatorio', 'Sortear a ordem da fila'], ['porartista', 'Organizar a fila por artista'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
       ['curti', 'Gostei deste'], ['naocurti', 'Não tocar mais este'], ['aprendido', 'O que já aprendi'],
       ['falhas', 'Pedidos que não entendi'], ['ajuda', 'Exemplos de pedidos'],
     ].map(([command, description]) => ({ command, description })) });

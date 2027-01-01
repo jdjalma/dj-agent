@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { interpretarPorRegras as r } from '../src/interpretar.js';
-import { efeitoPara } from '../src/estilos.js';
 import { Dj } from '../src/dj.js';
 
 const v = (id, extra = {}) => ({ videoId: id, titulo: id, canal: 'c', segundos: 300, ...extra });
@@ -42,9 +41,7 @@ test('com tempo pedido, acaba quando o tempo acaba', async () => {
   assert.equal(dj.estado.atual, null);
 });
 
-test('efeito combina com o estilo e pode ser desligado', async () => {
-  assert.equal(efeitoPara({ uid: 'aa', origem: 'pagode romantico' }), 'suave');
-  assert.deepEqual([efeitoPara({ uid: '00', estilo: 'techno' }), efeitoPara({ uid: '01', estilo: 'techno' })], ['subida', 'scratch']);
+test('efeitos podem ser desligados', async () => {
   const dj = montar(async () => [v('a')]);
   await dj.pedir('sem efeitos');
   assert.equal(dj.estado.semEfeitos, true);

@@ -39,7 +39,10 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 - Link da página de um artista (`/@nome`) toca as músicas do canal dele, até 200, em ordem aleatória. Se o canal tiver poucas, completa com uma busca.
 - **Sugestões**: lista até 10 músicas que combinam com a fila, para você escolher quais entram. `completa a fila` põe todas de uma vez.
 - **Agente**: ligado, completa a fila sozinho quando ela fica com menos de 3 itens. Liga e desliga no botão da página, com `/agente`, `liga o agente` ou `desliga o agente`. Não age em pedidos com tempo (`por 2 horas`).
-- **Misturar fila** (botão na página e em **Ver fila**, no Telegram), `aleatório` ou `mistura a fila` muda a ordem, sem parar a música atual. Também vale no pedido: `toca músicas do Astrix no aleatório`, ou `aleatório` junto com o link de uma playlist.
+- **Misturar fila** (botão na página e em **Ver fila**, no Telegram), `/misturar` ou `mistura a fila` monta um set com o que está na fila, sem parar a música atual: abre, sobe até o pico e respira no fim, com BPMs, energia e clima que se encaixam, sem repetir artista em seguida e com uma surpresa no meio da subida. Cada mistura sai diferente. Filas longas têm vários picos. O que as pessoas pediram continua antes do que o DJ escolheu.
+- **Ensine o BPM:** com a música tocando, mande `essa é 150 bpm` ou `/bpm 150`. O DJ guarda e usa como estimativa nas outras do mesmo artista que não têm medição. `/bpm` mostra o que ele acha da atual, e `/esquecer artista` apaga.
+- O BPM vem do Deezer e fica só na memória: depois de reiniciar, ele mede de novo. Se a mistura sair antes de medir tudo, ele refaz a ordem quando terminar e avisa no Telegram, a menos que você tenha mexido na fila. Quando o Deezer não tem o BPM, o DJ estima pelo estilo e mostra com `~`.
+- `aleatório` ou `embaralha` só sorteia a ordem. Também vale no pedido: `toca músicas do Astrix no aleatório`, ou `aleatório` junto com o link de uma playlist.
 - **Por artista** (mesmos lugares), ou `organiza a fila por artista`, junta as músicas de cada artista e, se a fila foi misturada, recupera a ordem que elas tinham.
 - Para escolher uma música da fila, clique nela na página ou toque no número dela em **Ver fila**, no Telegram. Ela toca na hora, e o resto da fila continua.
 - `limpa a fila` tira tudo o que vem depois, sem parar a música atual.
@@ -50,7 +53,7 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 - Com duração, ele baixa o som e para quando os sets escolhidos acabam. Sem duração, continua no mesmo estilo.
 - `pular` toca a próxima da fila. Sem fila, procura artistas parecidos ou outro do mesmo estilo. Para mudar de rumo com a fila cheia: `toca agora algo parecido`.
 - **Tocar agora** não apaga a fila: uma música, link ou playlist passa na frente e o resto continua depois. Um novo estilo ou artista troca as escolhas do DJ, mas mantém o que as pessoas puseram.
-- O som não para: no fim, a música abaixa, um efeito cobre a troca e a próxima entra. Duas músicas nunca tocam juntas. Sem fila, ele escolhe algo parecido.
+- O som não para: no fim, a música sai, um efeito cobre a troca e a próxima entra. São 11 efeitos (subida com impacto, virada de bateria, ponte de bumbo, scratch, freio de disco, eco, sirene dub, batucada, palmas, sinos e onda suave), escolhidos pelo estilo, pela energia e pelo momento do set, no andamento das músicas. Duas músicas nunca tocam juntas. Sem fila, ele escolhe algo parecido.
 - `sem efeitos` tira o efeito e mantém a música abaixando; `com efeitos` volta.
 - O som sai neste PC. Ele precisa ficar ligado, com a janela do player aberta.
 - Ao reiniciar, a fila volta pausada: mande `/continuar`.
@@ -69,7 +72,7 @@ Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **P
 |---|---|---|---|
 | Ouvir a prévia | sim | sim | sim |
 | Pedir, sugestões, completar a fila, Tocar depois desta, Pôr na fila, Ver outra sugestão, `/fila`, `/curti` | sim | sim | não |
-| Tocar agora, escolher na fila, pular, pausar, parar, limpar, embaralhar ou organizar a fila, ligar o agente, volume, `/naocurti`, `/aprendido`, `/falhas` | sim | não | não |
+| Tocar agora, escolher na fila, pular, pausar, parar, limpar, misturar, ensinar o BPM, embaralhar ou organizar a fila, ligar o agente, volume, `/naocurti`, `/aprendido`, `/falhas` | sim | não | não |
 
 ## O que ele aprende
 
@@ -121,6 +124,7 @@ Ficam no `.env`. Só a `YOUTUBE_API_KEY` é obrigatória.
 - `src/interpretar.js`: texto → ação
 - `src/comandos.js`, `src/estilos.js`: comandos falados, e estilos com a energia de cada um
 - `src/youtube.js`: busca e filtro de vídeos que não tocam fora do YouTube
+- `src/mixagem.js`, `src/analise.js`: o perfil de cada música (BPM, energia, clima), a montagem do set, a escolha das trocas e os BPMs medidos
 - `src/dj.js`: fila, modo rádio e comandos
 - `src/memoria.js`, `src/deezer.js`: gosto, artistas parecidos e pedidos que falharam
 - `src/telegram.js`, `src/servidor.js`: entradas (o servidor só aceita acesso deste PC)

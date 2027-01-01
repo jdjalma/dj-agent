@@ -1,5 +1,4 @@
 import { createServer } from 'node:http';
-import { efeitoPara } from './estilos.js';
 import { readFile } from 'node:fs/promises';
 
 const ARQUIVOS = {
@@ -32,8 +31,12 @@ async function lerJson(req) {
 export function criarServidor(dj, porta) {
   let player = null; // só a última página aberta toca, para não sair som dobrado
 
+  const comSom = (v) => {
+    const { bpm, estimado, clima } = dj.perfilDe(v);
+    return { ...v, som: `${bpm ? `${estimado ? '~' : ''}${Math.round(bpm)} BPM · ` : ''}${clima}` };
+  };
   const publico = ({ atual, fila, tocando, volume, posicao, semEfeitos, agente }) => ({
-    atual, fila, tocando, volume, posicao, agente: Boolean(agente), efeito: atual && !semEfeitos ? efeitoPara(atual) : null,
+    atual: atual && comSom(atual), fila: fila.map(comSom), tocando, volume, posicao, agente: Boolean(agente), troca: atual && !semEfeitos ? dj.troca : null,
   });
   const enviar = (res, evento, dados) => res.write(`event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`);
   dj.on('estado', (e) => player && enviar(player, 'estado', publico(e)));

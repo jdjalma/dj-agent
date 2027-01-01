@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { Dj } from './dj.js';
 import { criarInterprete } from './interpretar.js';
+import { Analise } from './analise.js';
 import { criarDeezer } from './deezer.js';
 import { Memoria } from './memoria.js';
 import { abrirJanela, aoEncerrar } from './janela.js';
@@ -14,10 +15,12 @@ if (!config.youtubeKey) {
   process.exit(1);
 }
 
+const deezer = criarDeezer();
 const dj = new Dj({
   youtube: criarYoutube({ chave: config.youtubeKey, regiao: config.regiao, arquivo: fileURLToPath(new URL('../dados/buscas.json', import.meta.url)) }),
   interpretar: criarInterprete(config),
-  similares: criarDeezer(),
+  similares: deezer,
+  analise: new Analise({ fonte: deezer }),
   memoria: new Memoria(fileURLToPath(new URL('../dados/memoria.json', import.meta.url))),
   arquivo: fileURLToPath(new URL('../dados/estado.json', import.meta.url)),
 });

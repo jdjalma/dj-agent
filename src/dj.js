@@ -6,6 +6,7 @@ import { gravarJson, lerJson } from './arquivo.js';
 import { AJUSTES, ajustarEstilo, ehGenero, ehOutroEstilo, formatoNatural } from './estilos.js';
 import { estiloDoVideo } from './interpretar.js';
 import { Memoria, separar } from './memoria.js';
+import { montarSet, perfil, planejarTroca } from './mixagem.js';
 
 const MAX_ERROS_SEGUIDOS = 5;
 const MAX_HISTORICO = 300;
@@ -15,7 +16,7 @@ export const MAX_LISTADOS = 10;
 const MAX_ANTERIORES = 20;
 const MAX_RETOMADAS = 3;
 const ERRO_TRANSMISSAO = 5; // o YouTube cortou no meio; os outros códigos são de vídeo que não toca
-const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'embaralhar', 'porartista', 'agente', 'comagente', 'semagente', 'aprendido', 'falhas', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
+const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'misturar', 'ensinarbpm', 'embaralhar', 'porartista', 'agente', 'comagente', 'semagente', 'aprendido', 'falhas', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
 const OUVIU_S = 300;
 const PULOU_CEDO_S = 180;
 // Cada busca gasta 1% da cota diária do YouTube.
@@ -33,6 +34,9 @@ const MIN_AGENTE = 3;         // com menos que isso na fila, o agente completa
 const ARTISTAS_DA_FILA = 5;   // em quantos artistas da fila as sugestões se baseiam
 const PARECIDOS_POR_VEZ = 4;  // artistas parecidos consultados ao mesmo tempo
 const MAX_CANAIS = 50;
+const PRAZO_ANALISE_MS = 6000; // quanto "misturar" espera pelo BPM do que ainda não foi analisado
+const ANALISAR_ATE = 200;      // quantos itens da fila são analisados com antecedência
+const LOTE_ANALISE = 8;
 const MIN_DO_CANAL = 3; // com menos que isso, completa com uma busca pelo nome
 
 /** O nome aparece inteiro no título ou no canal? */
@@ -52,7 +56,7 @@ export const AJUDA = `🎧 É só pedir:
 • adiciona deep house
 • ou mande um link do YouTube ou YouTube Music (música, álbum, playlist ou artista)
 • sugestões (pelo que está na fila), completa a fila, liga o agente (completa sozinho)
-• aleatório (embaralha a fila), organiza por artista, toca músicas do Astrix no aleatório
+• mistura a fila (monto um set por BPM, energia e clima), aleatório (só sorteia), essa é 150 bpm (me ensina o andamento), organiza por artista, toca músicas do Astrix no aleatório
 
 Se algo já toca, mostro a sugestão para você ouvir antes. Para ir direto:
 • toca agora techno
@@ -63,7 +67,7 @@ Me ensine: /curti, /naocurti, "mais disso". Veja em /aprendido, apague com /esqu
 
 Entendi errado? Mande "não era isso" que eu volto.
 
-Comandos: /agora /fila /sugestoes /completar /agente /aleatorio /porartista /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
+Comandos: /agora /fila /sugestoes /completar /agente /misturar /bpm /aleatorio /porartista /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
 
 export function formatarTempo(seg) {
   const h = Math.floor(seg / 3600);
@@ -160,15 +164,20 @@ const VERSAO = /\b(?:karaok[eê]|instrumental|playback|remix|mtg|cover|aula|como
 export class Dj extends EventEmitter {
   #cadeia = Promise.resolve();
 
-  constructor({ youtube, interpretar, arquivo, similares = null, memoria = new Memoria() }) {
+  constructor({ youtube, interpretar, arquivo, similares = null, memoria = new Memoria(), analise = null }) {
     super();
-    Object.assign(this, { youtube, interpretar, arquivo, similares, memoria });
+    Object.assign(this, { youtube, interpretar, arquivo, similares, memoria, analise });
     this.estado = { atual: null, fila: [], tocando: false, volume: 70, posicao: 0, radio: null, historico: [], anteriores: [], formato: null };
     this.ultimoPedido = null;
     this.retomada = { videoId: null, vezes: 0, posicao: 0 };
     this.sugestoes = new Map();
     this.agindo = null; // a procura do agente em andamento
     this.canais = new Map(); // o que já foi aberto do canal de cada artista
+    this.analisando = null; // a análise antecipada da fila, em andamento
+    this.refinar = null;    // ordem do último set montado antes de medir todos os BPMs
+    this.troca = null;      // como entrar na música atual
+    this.anteriorTocada = null;
+    this.efeitosRecentes = [];
     this.errosSeguidos = 0;
     this.playerConectado = false;
     if (arquivo) {
@@ -196,7 +205,84 @@ export class Dj extends EventEmitter {
 
   #mudou() {
     this.#salvar();
+    this.#prepararTroca();
     this.emit('estado', this.estado);
+    this.#analisarFila();
+  }
+
+  /** Andamento, energia e clima de um item, com o que já se sabe dele. */
+  perfilDe(v) {
+    const dados = this.analise?.saber(v);
+    if (!Object.keys(this.memoria.dados.bpms).length) return perfil(v, dados);
+    return perfil(v, { ...dados, ensinado: this.memoria.bpmEnsinado(v.videoId), doArtista: v.segundos <= DURACAO_MAX_FAIXA_S ? this.memoria.bpmDoArtista(artistaDe(v)) : null });
+  }
+
+  /** Quando a música muda, decide como sair da anterior e entrar nela. */
+  #prepararTroca() {
+    const { atual } = this.estado;
+    if (!atual || atual.uid === this.troca?.uid) return;
+    const sai = this.anteriorTocada;
+    this.anteriorTocada = atual;
+    const plano = planejarTroca(sai && this.perfilDe(sai), this.perfilDe(atual), { momento: atual.momento, recentes: this.efeitosRecentes });
+    this.troca = { uid: atual.uid, ...plano };
+    this.efeitosRecentes = [...this.efeitosRecentes, plano.efeito].slice(-3);
+  }
+
+  /** Analisa a fila por fora da cadeia e com antecedência, para a mistura e as trocas já saberem o BPM. */
+  #analisarFila() {
+    if (!this.analise || this.analisando) return;
+    const proximas = () => [this.estado.atual, ...this.estado.fila.slice(0, ANALISAR_ATE)].filter((v) => v && this.analise.falta(v)).slice(0, LOTE_ANALISE);
+    if (!proximas().length) return;
+    this.analisando = (async () => {
+      for (let lote; (lote = proximas()).length;) await this.analise.analisar(lote, artistaDe, { juntas: 2 });
+      if (this.refinar) await this.#emOrdem(() => this.#refinarSet());
+      this.emit('estado', this.estado); // a página passa a mostrar o BPM medido
+      return true;
+    })()
+      .catch((erro) => console.warn(`[análise] ${erro.message}`)) // tenta de novo na próxima mudança da fila
+      .then((deuCerto) => {
+        this.analisando = null;
+        if (deuCerto) this.#analisarFila(); // algo pode ter entrado na fila bem no fim
+      });
+  }
+
+  #ensinarBpm(bpm) {
+    const { atual, fila } = this.estado;
+    if (!atual) return 'Não há nada tocando. Mande o BPM enquanto a música toca.';
+    if (!(bpm >= 50 && bpm <= 220)) return 'Esse BPM não parece certo. Mande um número de 50 a 220, assim: essa é 150 bpm.';
+    const artista = artistaDe(atual);
+    this.memoria.ensinarBpm(atual.videoId, artista, bpm);
+    this.#mudou();
+    const outras = fila.filter((v) => junto(artistaDe(v)) === junto(artista) && this.perfilDe(v).estimado).length;
+    return `📏 Anotado: ${atual.titulo} tem ${bpm} BPM.${outras ? `\nVale como estimativa para ${outras === 1 ? 'outra música' : `outras ${outras} músicas`} de ${artista} na fila. Mande "mistura a fila" para refazer a ordem.` : ''}`;
+  }
+
+  /** Refaz o set quando chegam os BPMs que faltavam, se ninguém mexeu na fila desde então. */
+  #refinarSet() {
+    const antes = this.estado.fila.map((v) => v.uid).join();
+    const intacta = antes && this.refinar?.endsWith(antes);
+    this.refinar = null;
+    if (!intacta) return;
+    const texto = this.#misturar();
+    this.emit('aviso', `📏 Terminei de medir os BPMs e refiz a ordem.\n${texto}`);
+  }
+
+  /** Monta um set com a fila: abertura, subida, pico e respiro, com andamentos e climas que se encaixam. */
+  #misturar() {
+    const e = this.estado;
+    if (e.fila.length < 2) return `${e.fila.length ? 'Só há um item na fila' : 'A fila está vazia'}: não tenho o que misturar.`;
+    const fila = e.fila.map(({ seguida, ...v }, i) => ({ ...v, ordem: v.ordem ?? i }));
+    const arrumar = (lista, de) => montarSet(lista, { perfilDe: (v) => this.perfilDe(v), artistaDe: (v) => junto(artistaDe(v)), de });
+    // O que as pessoas pediram continua antes do que o DJ escolheu.
+    const pedidas = arrumar(fila.filter((v) => v.manual), e.atual);
+    e.fila = [...pedidas, ...arrumar(fila.filter((v) => !v.manual), pedidas.at(-1) ?? e.atual)];
+    const medindo = this.analise && e.fila.slice(0, ANALISAR_ATE).some((v) => this.analise.falta(v));
+    this.refinar = medindo ? e.fila.map((v) => v.uid).join() : null;
+    this.#mudou();
+    const contar = (v) => { const p = this.perfilDe(v); return `${v.titulo} (${p.bpm ? `${p.estimado ? '~' : ''}${Math.round(p.bpm)} BPM, ` : ''}${p.clima})`; };
+    const marcos = [['🌅 Começa', e.fila[0]], ['🔥 Primeiro pico', e.fila.slice(1, -1).find((v) => v.momento === 'pico')], ['🌙 Fecha', e.fila.at(-1)]].filter(([, v]) => v);
+    const medidas = e.fila.filter((v) => !this.perfilDe(v).estimado).length;
+    return `🎛 Montei um set com a fila, por BPM, energia e clima:\n${marcos.map(([nome, v]) => `${nome}: ${contar(v)}`).join('\n')}\n📏 BPM medido em ${medidas} de ${e.fila.length}${medidas < e.fila.length ? '; no resto (~), estimo pelo estilo' : ''}.${medindo ? '\n⏳ Ainda estou medindo: quando terminar, refaço a ordem.' : ''}`;
   }
 
   pedir(texto) {
@@ -248,12 +334,20 @@ export class Dj extends EventEmitter {
         Object.assign(e, { fila: [], comDuracao: false }); this.#mudou();
         return `🧹 Fila limpa: ${quantas === 1 ? 'saiu 1 item' : `saíram ${quantas} itens`}.${e.atual ? ` Continua: ${this.#descrever(e.atual)}\nDepois dela, escolho algo parecido.` : ''}\nFoi sem querer? Mande "não era isso".`;
       }
+      case 'misturar': return this.#misturar();
+      case 'ensinarbpm': return this.#ensinarBpm(p.valor);
+      case 'bpm': {
+        if (!e.atual) return 'Não há nada tocando.';
+        const { bpm, estimado, clima } = this.perfilDe(e.atual);
+        return `📏 ${e.atual.titulo}: ${bpm ? `${estimado ? '~' : ''}${Math.round(bpm)} BPM${estimado ? ' (estimativa)' : ''}` : 'não sei o BPM'}, clima ${clima}.\nEstá errado? Mande assim: essa é 150 bpm.`;
+      }
       case 'porartista':
       case 'embaralhar': {
         const misturar = p.acao === 'embaralhar';
+        this.refinar = null; // a pessoa escolheu outra ordem
         if (e.fila.length < 2) return `${e.fila.length ? 'Só há um item na fila' : 'A fila está vazia'}: não tenho o que ${misturar ? 'embaralhar. Peça assim: toca músicas do Astrix no aleatório' : 'organizar'}.`;
         // O que as pessoas pediram continua antes do que o DJ escolheu.
-        const fila = e.fila.map(({ seguida, ...v }, i) => (misturar ? { ...v, ordem: v.ordem ?? i } : v));
+        const fila = e.fila.map(({ seguida, momento, ...v }, i) => (misturar ? { ...v, ordem: v.ordem ?? i } : v));
         const arrumar = misturar ? embaralhar : agruparPorArtista;
         e.fila = [...arrumar(fila.filter((v) => v.manual)), ...arrumar(fila.filter((v) => !v.manual))]; this.#mudou();
         return `${misturar ? '🔀 Fila embaralhada' : '🎤 Fila organizada por artista'}. A próxima é: ${this.#descrever(e.fila[0])}`;
@@ -810,6 +904,13 @@ export class Dj extends EventEmitter {
       return { procurar: async () => {
         const achadas = await this.#combinaComFila(SUGERIR);
         return this.#emOrdem(() => ({ texto: this.#responderCompletar(achadas) }));
+      } };
+    }
+    if (p.acao === 'misturar') {
+      return { procurar: async () => {
+        // Sem resposta a tempo, a mistura sai com a estimativa.
+        await this.analise?.analisar(this.estado.fila.slice(0, ANALISAR_ATE), artistaDe, { prazo: PRAZO_ANALISE_MS }).catch((erro) => console.warn(`[análise] ${erro.message}`));
+        return this.#emOrdem(async () => ({ texto: await this.#lembrando(texto, () => this.#misturar(), true) }));
       } };
     }
     if (p.acao === 'fila' || p.acao === 'agora') return { texto: await this.#executar(p, texto) };

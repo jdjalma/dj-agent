@@ -12,7 +12,7 @@ export const separar = (t) =>
 export class Memoria {
   constructor(arquivo) {
     this.arquivo = arquivo;
-    this.dados = { gosto: {}, videos: {}, similares: {}, usados: {}, falhas: [], ...(arquivo ? lerJson(arquivo) : {}) };
+    this.dados = { gosto: {}, videos: {}, similares: {}, usados: {}, bpms: {}, falhas: [], ...(arquivo ? lerJson(arquivo) : {}) };
   }
 
   #gravar() {
@@ -31,6 +31,21 @@ export class Memoria {
   preferidos = () => Object.values(this.dados.gosto).filter((g) => g.pontos >= 2).sort((a, b) => b.pontos - a.pontos).slice(0, 8).map((g) => g.nome);
   gostoPor = (nome) => this.dados.gosto[separar(nome)]?.pontos ?? 0;
   videoRejeitado = (id) => (this.dados.videos[id] ?? 0) <= LIMITE_REJEICAO;
+
+  /** BPM que a pessoa ensinou. */
+  ensinarBpm(videoId, artista, bpm) {
+    this.dados.bpms[videoId] = { bpm, artista };
+    this.#gravar();
+  }
+
+  bpmEnsinado = (videoId) => (Object.hasOwn(this.dados.bpms, videoId) ? this.dados.bpms[videoId].bpm : null);
+
+  /** O BPM do meio entre os ensinados para o artista, ou null. */
+  bpmDoArtista(artista) {
+    const k = separar(artista);
+    const b = Object.values(this.dados.bpms).filter((x) => separar(x.artista) === k).map((x) => x.bpm).sort((x, y) => x - y);
+    return b[b.length >> 1] ?? null;
+  }
 
   similaresSalvos(artista) {
     const s = this.dados.similares[separar(artista)];
@@ -86,12 +101,13 @@ export class Memoria {
   esquecer(alvo) {
     const k = separar(alvo);
     if (k === 'tudo') {
-      this.dados = { gosto: {}, videos: {}, similares: {}, usados: {}, falhas: [] };
+      this.dados = { gosto: {}, videos: {}, similares: {}, usados: {}, bpms: {}, falhas: [] };
       this.#gravar();
       return true;
     }
-    const existia = [this.dados.gosto, this.dados.similares, this.dados.usados].map((o) => Object.hasOwn(o, k) && delete o[k]).some(Boolean);
+    const existia = [this.dados.gosto, this.dados.similares, this.dados.usados].map((o) => Object.hasOwn(o, k) && delete o[k]).some(Boolean)
+      | Object.entries(this.dados.bpms).filter(([, b]) => separar(b.artista) === k).map(([id]) => delete this.dados.bpms[id]).length;
     if (existia) this.#gravar();
-    return existia;
+    return Boolean(existia);
   }
 }

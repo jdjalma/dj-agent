@@ -26,3 +26,4 @@ button:disabled { opacity: .6; cursor: default; }
 #fila button:hover, #lista-itens button:hover { background: #272d33; }
 .dica { color: #9aa4ad; margin: 0 0 8px; }
 #previa-video iframe { width: 320px; max-width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; }
+#fila small { color: #9aa4ad; }

@@ -1,7 +1,7 @@
 // O repertório do DJ: que estilos existem, a energia de cada um e como ir de um clima a outro.
 
 /** Energia de 1 (para dormir) a 10 (pico da pista). Só na eletrônica trocar de subgênero é o jeito natural de mudar a energia. */
-const ENERGIA = {
+export const ENERGIA = {
   ambient: 1, downtempo: 2, 'chill deep house': 3, 'vocal deep house': 4, 'organic house': 4, 'deep house': 4, 'tropical house': 5,
   'melodic house': 5, 'progressive house': 5, minimal: 5, synthwave: 5, garage: 6, 'afro house': 6, 'melodic techno': 5, house: 6, electro: 6,
   'minimal techno': 6, breakbeat: 7, 'acid house': 7, 'tech house': 7, techno: 7, trance: 7, edm: 8, 'progressive trance': 8, 'goa trance': 8,
@@ -53,15 +53,4 @@ export function ajustarEstilo(base, ajuste) {
   return a.sobe
     ? degraus.find((x) => ENERGIA[x] >= minimo) ?? degraus.at(-1)
     : degraus.findLast((x) => ENERGIA[x] <= e - 2) ?? degraus[0];
-}
-
-const DELICADOS = /romantic|vocal deep|tranquil|mpb|bossa|jazz|blues|soul|gospel|classica|ambient|downtempo|chill/;
-
-/** Efeito que combina com o que vai entrar: nada de sirene em música romântica. */
-export function efeitoPara({ uid = '', estilo, origem }) {
-  const e = `${origem ?? ''} ${estilo ?? ''}`.toLowerCase();
-  if (DELICADOS.test(e)) return 'suave';
-  // Alterna conforme a música, para não repetir sempre o mesmo.
-  const par = parseInt(uid.slice(0, 2), 16) % 2 === 0;
-  return par ? 'subida' : 'scratch';
 }

@@ -10,7 +10,7 @@ export function limparCortesia(texto) {
   for (let antes; antes !== t;) { antes = t; t = t.replace(FINAL, ''); }
   return t
     .replace(/^(?:sera que )?(?:voce |vc |ce )?(?:pode(?:ria)?|consegue|da (?:pra|para)|tem como|quero que (?:voce|vc)|queria que (?:voce|vc))(?: (?:voce|vc))? (?:tocar|toque|colocar|coloque|botar|bote|por|ouvir|escutar|rodar|mandar|soltar)\s+(?=\S)/, 'toca ')
-    .replace(/^(?:sera que )?(?:voce |vc )?(?:pode(?:ria)?|consegue|da (?:pra|para)|tem como|quero|queria) (?=(?:par|paus|pul|aument|abaix|baix|diminu|deslig|mut|pass|troc|mud|avanc|limp|esvazi|zer|embaralh)[a-z]*(?: |$))/, '')
+    .replace(/^(?:sera que )?(?:voce |vc )?(?:pode(?:ria)?|consegue|da (?:pra|para)|tem como|quero|queria) (?=(?:par|paus|pul|aument|abaix|baix|diminu|deslig|mut|pass|troc|mud|avanc|limp|esvazi|zer|embaralh|mistur)[a-z]*(?: |$))/, '')
     .replace(/^(?:(?:quero|queria|gostaria de|vamos|vamo|bora|vou|to a fim de|tava querendo) )?(?:ouvir|escutar)\s+(?=\S)/, 'toca ')
     .replace(/^(?:vamos|vamo|bora|partiu|vai)(?: (?:de|com|tocar))\s+(?=\S)/, 'toca ')
     .replace(/^(?:colocar|botar|rodar|bote|coloque|escuta|ouve)\s+(?=\S)/, 'toca ')
@@ -52,8 +52,11 @@ const TABELA = [
     `(?:eu )?(?:nao ?(?:curti|gostei|gosto)|detestei|odiei|odeio|dislike)(?: (?:muito|nada|${ESSA}(?: aqui)?(?: ${COISA})?|de ${ESSA}))*`,
     `(?:que|${ESSA})(?: ${COISA})?(?: (?:e|ta|esta))?(?: (?:muito|mto|mt))? ?${RUIM}(?: demais)?`, `tira (?:isso|${ESSA})(?: ${COISA})?(?: dai)?`, `nao (?:toca|toque)(?: mais)? (?:isso|${ESSA})(?: ${COISA})?`, 'que (?:horror|nojo|saco)', 'credo')],
   ['limpar', q('(?:limp(?:a|ar|e)|esvazi(?:a|ar|e)|zer(?:a|ar|e)|apag(?:a|ar|ue)|remov(?:e|er|a))(?: toda)?(?: (?:a|essa|minha))? (?:fila|lista|playlist)(?: (?:toda|inteira))?', 'limp(?:a|ar)', '(?:tir(?:a|ar|e)|remov(?:e|er|a)|apag(?:a|ar|ue)) (?:tudo|todas?|todas as musicas|as musicas) da (?:fila|lista|playlist)')],
+  ['misturar', q(
+    '(?:mistur(?:a|ar|e)|mix(?:a|ar|e|agem))(?: (?:tudo|ai|(?:a |essa |minha )?(?:fila|lista|playlist)|(?:as |os )?(?:musicas|itens))(?: (?:toda|da fila))?)?',
+    '(?:mont(?:a|ar|e)|faz|fazer|faca) (?:um |o )?set (?:com|da) (?:a |essa |minha )?(?:fila|lista|playlist)')],
   ['embaralhar', q(
-    '(?:embaralh(?:a|ar|e)|mistur(?:a|ar|e))(?: (?:tudo|ai|(?:a |essa |minha )?(?:fila|lista|playlist)|(?:as |os )?(?:musicas|itens))(?: (?:toda|da fila))?)?',
+    'embaralh(?:a|ar|e)(?: (?:tudo|ai|(?:a |essa |minha )?(?:fila|lista|playlist)|(?:as |os )?(?:musicas|itens))(?: (?:toda|da fila))?)?',
     '(?:(?:toca|tocar|toque|coloca|bota|poe|deixa|liga|ativa)(?: (?:tudo|a fila|as musicas))? )?(?:(?:no|em|o) )?(?:modo |ordem )?(?:aleatori[oa]|shuffle)', '(?:fila|lista|playlist) aleatoria')],
   ['porartista', q('(?:(?:organiz|orden|agrup|restaur|arrum|separ)(?:a|ar|e)|junt(?:a|ar|e)|volt(?:a|ar|e)) (?:a |as |os |essa |minha )?(?:(?:fila|lista|playlist|musicas|itens)(?: da fila)? )?por artistas?', '(?:restaur|organiz|orden|arrum)(?:a|ar|e) (?:a |essa |minha )?(?:fila|lista|playlist)', '(?:(?:fila|lista|playlist) )?por ?artistas?')],
   ['sugestoes', q('(?:(?:me )?(?:da|de|mostra|ver|quero|lista) )?(?:(?:as|umas?|algumas) )?sugest(?:ao|oes)(?: (?:da|de|pra|para)(?: a)? (?:fila|musicas?))?', '(?:me )?(?:sugere|sugira|sugerir|recomenda|recomende)(?: (?:algo|algumas|umas|uma|mais))?(?: musicas?)?', 'o que combina(?: com (?:a|essa|minha) fila)?')],
@@ -98,7 +101,16 @@ function volume(t) {
   return null;
 }
 
+/** "essa é 150 bpm". Precisa ser a frase toda: "toca techno 150 bpm" é um pedido. */
+function bpm(t) {
+  if (/^(?:(?:qual|quantos)(?: e)?(?: o)? )?bpm(?: (?:dessa|desta|da|dela|essa|tem)(?: musica)?(?: tem)?)?$/.test(t)) return { acao: 'bpm' };
+  const m = t.match(new RegExp(`^(?:(?:${ESSA}|a|o|ela)(?: ${COISA})? )?(?:(?:e|tem|toca a|ta em|esta em) )?(?:(?:o )?bpm(?: (?:dela|dessa|desta|certo))?(?: e)? (\\d{1,3})|(\\d{1,3}) ?bpm)$`));
+  return m ? { acao: 'ensinarbpm', valor: Number(m[1] ?? m[2]) } : null;
+}
+
 export function entenderComando(t) {
+  const b = bpm(t);
+  if (b) return b;
   const v = volume(t);
   if (v) return v;
   const acao = TABELA.find(([, re]) => re.test(t))?.[0];
@@ -118,7 +130,7 @@ export function distancia(a, b) {
   return d[a.length][b.length];
 }
 
-const PALAVRAS = ['proxima', 'proximo', 'pular', 'pula', 'pausar', 'pausa', 'continuar', 'continua', 'parar', 'aumentar', 'aumenta', 'abaixar', 'abaixa', 'diminui', 'anterior', 'curti', 'gostei', 'fila', 'outra', 'limpar', 'embaralhar', 'aleatorio'];
+const PALAVRAS = ['proxima', 'proximo', 'pular', 'pula', 'pausar', 'pausa', 'continuar', 'continua', 'parar', 'aumentar', 'aumenta', 'abaixar', 'abaixa', 'diminui', 'anterior', 'curti', 'gostei', 'fila', 'outra', 'limpar', 'embaralhar', 'misturar', 'aleatorio'];
 
 /** Comando mais próximo de um texto com erro de digitação. Serve para perguntar, nunca para executar direto. */
 export function palpiteComando(t) {

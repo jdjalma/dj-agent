@@ -80,7 +80,7 @@ test('canal: só as músicas, com o nome limpo; null se não existe', async () =
 });
 
 test('aleatório: comando e parte do pedido', () => {
-  for (const t of ['aleatório', '/aleatorio', 'embaralha', 'embaralha a fila', 'mistura a fila', 'misturar os itens da fila', 'toca no aleatório', 'modo aleatório', 'pode embaralhar', 'ativa o shuffle']) assert.deepEqual(r(t), { acao: 'embaralhar' }, t);
+  for (const t of ['aleatório', '/aleatorio', 'embaralha', 'embaralha a fila', 'toca no aleatório', 'modo aleatório', 'pode embaralhar', 'ativa o shuffle']) assert.deepEqual(r(t), { acao: 'embaralhar' }, t);
   for (const t of ['toca músicas do Astrix no aleatório', 'toca músicas do Astrix em ordem aleatória', 'aleatório músicas do Astrix', 'embaralha as músicas do Astrix']) {
     const { acao, busca, modo, embaralhar } = r(t);
     assert.deepEqual({ acao, busca, modo, embaralhar }, { acao: 'tocar', busca: 'astrix', modo: 'faixas', embaralhar: true }, t);
@@ -118,7 +118,7 @@ test('por artista: junta e recupera a ordem de antes de misturar', async () => {
   const dj = new Dj({ interpretar: async (t) => r(t), youtube: { porId: async (id) => v(id), playlist: async () => ({ titulo: 'D', videos, total: 7 }) } });
   await dj.pedirComPrevia('https://youtu.be/dQw4w9WgXcQ');
   await dj.pedirComPrevia(`depois ${LINK}`);
-  for (let i = 0; i < 3; i++) await dj.pedirComPrevia('mistura a fila');
+  for (let i = 0; i < 3; i++) await dj.pedirComPrevia(i ? 'mistura a fila' : 'embaralha a fila');
   assert.match((await dj.pedirComPrevia('por artista', { controle: false })).texto, /Só o dono/);
   assert.match((await dj.pedirComPrevia('por artista')).texto, /organizada por artista/);
   assert.deepEqual(dj.estado.fila.map((x) => x.videoId), ['a1', 'a2', 'a3', 'b1', 'b2', 'c1', 'c2']);
