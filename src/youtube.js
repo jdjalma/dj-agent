@@ -2,6 +2,7 @@ import { ehOutroEstilo, formatoNatural } from './estilos.js';
 import { estiloDoVideo } from './interpretar.js';
 
 const API = 'https://www.googleapis.com/youtube/v3';
+const MAX_PLAYLIST = 200;
 const VALIDADE_CACHE_MS = 6 * 3600_000;
 
 export function duracaoIso(iso = '') {
@@ -59,7 +60,7 @@ export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
     console.error(`[youtube] ${recurso}: HTTP ${r.status} ${motivo} ${erro?.message ?? ''}`);
     if (/quota|rateLimit/i.test(motivo) || r.status === 429) throw new Error('A cota diária de buscas do YouTube acabou. Você ainda pode mandar links.');
     if (r.status === 400 || r.status === 403) throw new Error('O YouTube recusou a chave. Confira YOUTUBE_API_KEY e se a YouTube Data API v3 está ativada.');
-    throw new Error('O YouTube não respondeu à busca. Tente de novo.');
+    throw Object.assign(new Error('O YouTube não respondeu à busca. Tente de novo.'), { status: r.status });
   }
 
   async function detalhes(ids) {
@@ -78,6 +79,26 @@ export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
   return {
     async porId(videoId) {
       return (await detalhes([videoId]))[0];
+    },
+    /** { titulo, videos, total } na ordem da playlist, ou null se ela não existe ou é privada. */
+    async playlist(id) {
+      const ids = [];
+      let total = 0;
+      try {
+        for (let pageToken = ''; pageToken !== undefined && ids.length < MAX_PLAYLIST;) {
+          const d = await chamar('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId: id, ...(pageToken && { pageToken }) });
+          ids.push(...(d.items ?? []).map((i) => i.contentDetails.videoId));
+          total = d.pageInfo?.totalResults ?? ids.length;
+          pageToken = d.nextPageToken;
+        }
+      } catch (e) {
+        if (e.status === 404) return null;
+        throw e;
+      }
+      const unicos = [...new Set(ids)];
+      const lotes = Array.from({ length: Math.ceil(unicos.length / 50) }, (_, i) => unicos.slice(i * 50, i * 50 + 50));
+      const [info, ...videos] = await Promise.all([chamar('playlists', { part: 'snippet', id }), ...lotes.map(detalhes)]);
+      return { titulo: (info.items?.[0]?.snippet.title ?? 'Playlist').replace(/^Album - /, ''), videos: videos.flat(), total };
     },
     async buscar(busca, modo = 'set') {
       const chaveCache = `${modo}:${busca}`;

@@ -24,6 +24,7 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 
 - Muda o clima a partir do que toca: `mais animado`, `mais calmo`, `mais romântico`, `tá muito parado`.
 - Só lembra da letra? `aquela que fala já senti saudade já fiz muita coisa errada` ou `toca` + o trecho. Ele mostra o que achou antes de tocar.
+- Link de álbum ou playlist (YouTube ou YouTube Music) toca tudo na ordem, até 200 músicas.
 - `limpa a fila` tira tudo o que vem depois, sem parar a música atual.
 - `anterior` volta uma; `não era isso` desfaz o último pedido e registra o engano em `/falhas`.
 - Na dúvida, ele pergunta em vez de tocar.

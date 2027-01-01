@@ -11,6 +11,7 @@ const MAX_ERROS_SEGUIDOS = 5;
 const MAX_HISTORICO = 300;
 const ESTILO_PADRAO = 'melodic techno';
 const MAX_SUGESTOES = 50;
+const MAX_LISTADOS = 10;
 const MAX_ANTERIORES = 20;
 const MAX_RETOMADAS = 3;
 const ERRO_TRANSMISSAO = 5; // o YouTube cortou no meio; os outros códigos são de vídeo que não toca
@@ -38,7 +39,7 @@ export const AJUDA = `🎧 É só pedir:
 • só músicas, só sets (fica valendo), formato livre
 • músicas parecidas com a música Strobe
 • adiciona deep house
-• ou mande um link do YouTube
+• ou mande um link do YouTube ou YouTube Music (música, álbum ou playlist)
 
 Se algo já toca, mostro a sugestão para você ouvir antes. Para ir direto:
 • toca agora techno
@@ -250,6 +251,7 @@ export class Dj extends EventEmitter {
         e.semEfeitos = p.acao === 'semefeitos'; this.#mudou();
         return e.semEfeitos ? '🎚 Sem efeitos: uma música abaixa e a outra entra.' : '🎚 Efeitos ligados nas trocas.';
       case 'errado': return this.#desfazer();
+      case 'linkdesconhecido': return 'Só abro links de vídeos, álbuns e playlists do YouTube ou do YouTube Music. Se for outro site, mande o nome da música.';
       case 'conversa': return '🎧 Tamo junto! É só pedir a próxima.';
       case 'aprendido': return this.memoria.resumo();
       case 'falhas': return this.memoria.falhas();
@@ -449,6 +451,15 @@ export class Dj extends EventEmitter {
       const v = await this.youtube.porId(p.videoId);
       return v ? { p, candidatos: [v], nota: '' } : { erro: 'Esse vídeo não pode tocar fora do YouTube. Tente outro.' };
     }
+    if (p.playlistId) {
+      const lista = await this.youtube.playlist(p.playlistId);
+      if (!lista) return { erro: 'Não consegui abrir essa playlist. Ela precisa ser pública ou não listada; os "mixes" automáticos do YouTube também não abrem.' };
+      const videos = lista.videos.filter((v) => !this.memoria.videoRejeitado(v.videoId)).map((v) => ({ ...v, formato: 'faixas' }));
+      if (!videos.length) return { erro: `Nenhuma música de "${lista.titulo}" pode tocar fora do YouTube.` };
+      const fora = lista.total - videos.length;
+      const tempo = formatarTempo(videos.reduce((s, v) => s + v.segundos, 0));
+      return { p, candidatos: videos, nota: `\n💿 ${lista.titulo}: ${videos.length} ${videos.length === 1 ? 'música' : 'músicas'}, ${tempo}${fora > 0 ? ` (${fora} ${fora === 1 ? 'ficou' : 'ficaram'} de fora)` : ''}` };
+    }
     const achado = await this.#buscar(p);
     const { videos } = achado;
     const nota = `${aviso}${p.letra ? '\n🔎 Encontrei pelo trecho da letra.' : ''}${achado.nota ?? ''}`;
@@ -471,9 +482,9 @@ export class Dj extends EventEmitter {
   #aplicar({ p, candidatos, nota }, quando, quantidade = 1) {
     const e = this.estado;
     const [primeiro, ...resto] = candidatos;
-    const sozinho = p.videoId || p.modo === 'faixa' || p.quantidade;
+    const sozinho = p.videoId || p.playlistId || p.modo === 'faixa' || p.quantidade;
     const agora = quando === 'agora' || !e.atual;
-    let itens = p.quantidade ? candidatos.slice(0, p.quantidade) : [primeiro];
+    let itens = p.playlistId ? candidatos.map((v) => ({ ...v, manual: true })) : p.quantidade ? candidatos.slice(0, p.quantidade) : [primeiro];
     if (p.minutos && !sozinho) {
       const falta = p.minutos - primeiro.segundos / 60;
       if (falta > p.minutos * 0.1) itens.push(...escolher(resto, { minutos: falta }));
@@ -491,7 +502,7 @@ export class Dj extends EventEmitter {
       this.#mudou();
       const titulo = quando === 'seguida' ? '✅ Vai tocar depois da atual' : `📥 Na fila, ${posicao + 1}ª a tocar`;
       const pausado = e.tocando ? '' : '\n\n⏸ O som está pausado. Mande /continuar, ou /pular para ir à próxima.';
-      return `${titulo}:\n${itens.map((v) => this.#descrever(v)).join('\n')}${nota}${pausado}`;
+      return `${titulo}:\n${itens.slice(0, MAX_LISTADOS).map((v) => this.#descrever(v)).join('\n')}${itens.length > MAX_LISTADOS ? `\n… e mais ${itens.length - MAX_LISTADOS}` : ''}${nota}${pausado}`;
     }
     e.fila = itens;
     e.comDuracao = Boolean(p.minutos);
@@ -629,7 +640,7 @@ export class Dj extends EventEmitter {
     const inicio = Math.floor(Math.min(segundos * 0.25, 900));
     return {
       texto: `🎵 ${titulo} (${formatarTempo(segundos)})\n${canal}${nota}`,
-      sugestao: { id, videoId, inicio, link: `https://youtu.be/${videoId}?t=${inicio}`, temOutra: candidatos.length > 1 && !p.videoId },
+      sugestao: { id, videoId, inicio, link: `https://youtu.be/${videoId}?t=${inicio}`, temOutra: candidatos.length > 1 && !p.videoId && !p.playlistId },
     };
   }
 

@@ -103,6 +103,11 @@ export function extrairVideoId(texto) {
   return texto.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:\S*&)?v=|live\/|embed\/|shorts\/))([\w-]{11})(?![\w-])/)?.[1];
 }
 
+/** Álbum ou playlist. Num link de música dentro de uma playlist, vale só a música. */
+export function extrairPlaylistId(texto) {
+  return texto.match(/youtube\.com\/\S*[?&]list=([\w-]{2,})/)?.[1];
+}
+
 const comQuando = (p, quando) => (p.acao === 'tocar' ? { ...p, quando } : p);
 
 /** "mais animado", "menos pesado", "um techno mais calmo": muda a partir do que toca ou do estilo citado. */
@@ -162,10 +167,13 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
 
   const pedeMais = /^(adicion\w*|(?:coloca|poe|bota) na fila)\b/.test(inteiro);
   const videoId = extrairVideoId(bruto);
-  if (videoId) {
+  const playlistId = !videoId && extrairPlaylistId(bruto);
+  if (videoId || playlistId) {
     const quando = MOMENTOS.find(([re]) => re.test(inteiro))?.[1];
-    return { acao: pedeMais ? 'adicionar' : 'tocar', videoId, ...(quando && { quando }) };
+    return { acao: pedeMais ? 'adicionar' : 'tocar', ...(videoId ? { videoId } : { playlistId }), ...(quando && { quando }) };
   }
+
+  if (/https?:\/\//.test(inteiro)) return { acao: 'linkdesconhecido' };
 
   // Comandos são testados antes e depois de tirar a cortesia: "oi" é ajuda, "oi, pula essa" é pular.
   const comando = entenderComando(inteiro);
