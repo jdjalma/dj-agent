@@ -36,6 +36,7 @@ test('próximo segue o que foi pedido', async () => {
   await dj.pedir('pular');
   assert.equal(modo(), 'set');
   // Link de um vídeo longo que não é eletrônico: o próximo é música.
+  await dj.pedir('limpar');
   await dj.pedir('https://youtu.be/dQw4w9WgXcQ');
   await dj.pedir('pular');
   assert.equal(modo(), 'faixas');

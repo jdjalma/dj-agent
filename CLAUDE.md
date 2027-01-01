@@ -31,6 +31,7 @@ Não há dependências, build nem linter: só Node >= 22.9 e ES modules. Mantenh
 - **Mudou o estado, chame `#mudou()`:** ele salva e avisa a página. `#salvar()` só grava.
 - **`modo`:** `set` (mix longo), `faixas` (músicas avulsas) ou `faixa` (uma só). O padrão vem de `formatoNatural`: eletrônica dá `set`, o resto dá `faixas`.
 - **`manual: true`** marca o que uma pessoa pôs na fila. O DJ pode descartar as próprias escolhas, mas não essas.
+- **Tocar agora não apaga a fila:** música, link ou lista entra na frente; um novo estilo descarta só o que não é `manual`.
 - **Pular segue a fila**, mesmo a que o DJ escolheu. Só com ela vazia é que procura parecidos.
 - **O som não para sozinho**, exceto quando a pessoa pediu um tempo (`comDuracao`).
 - **Duas músicas nunca soam juntas:** em `public/player.js` há dois decks, e o próximo carrega mudo até o atual terminar de sumir.

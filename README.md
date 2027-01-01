@@ -45,6 +45,7 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 - `só músicas` e `só sets` ficam valendo até você mandar `formato livre`.
 - Com duração, ele baixa o som e para quando os sets escolhidos acabam. Sem duração, continua no mesmo estilo.
 - `pular` toca a próxima da fila. Sem fila, procura artistas parecidos ou outro do mesmo estilo. Para mudar de rumo com a fila cheia: `toca agora algo parecido`.
+- **Tocar agora** não apaga a fila: uma música, link ou playlist passa na frente e o resto continua depois. Um novo estilo ou artista troca as escolhas do DJ, mas mantém o que as pessoas puseram.
 - O som não para: no fim, a música abaixa, um efeito cobre a troca e a próxima entra. Duas músicas nunca tocam juntas. Sem fila, ele escolhe algo parecido.
 - `sem efeitos` tira o efeito e mantém a música abaixando; `com efeitos` volta.
 - O som sai neste PC. Ele precisa ficar ligado, com a janela do player aberta.

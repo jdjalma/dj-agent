@@ -545,14 +545,21 @@ export class Dj extends EventEmitter {
       const pausado = e.tocando ? '' : '\n\n⏸ O som está pausado. Mande /continuar, ou /pular para ir à próxima.';
       return `${titulo}:\n${itens.slice(0, MAX_LISTADOS).map((v) => this.#descrever(v)).join('\n')}${itens.length > MAX_LISTADOS ? `\n… e mais ${itens.length - MAX_LISTADOS}` : ''}${nota}${pausado}`;
     }
-    e.fila = itens;
-    e.comDuracao = Boolean(p.minutos);
-    // Sem duração pedida, segue como rádio: quando a fila acaba, busca mais do mesmo estilo.
-    e.radio = !sozinho && !p.minutos ? { busca: p.busca, artistas: p.artistas, modo: p.modo } : null;
+    // Uma música, link ou lista só passa na frente. Um novo estilo troca o que o DJ escolheu, mas não o que as pessoas puseram.
+    const fora = (lista) => (v) => !lista.some((x) => x.videoId === v.videoId); // a mesma música não toca duas vezes
+    const mantidos = sozinho ? e.fila.filter(fora(itens)) : e.fila.filter((v) => v.manual).filter(fora([itens[0]]));
+    if (!sozinho) itens = [itens[0], ...itens.slice(1).filter(fora(mantidos))];
+    e.fila = sozinho ? [...itens, ...mantidos] : [itens[0], ...mantidos, ...itens.slice(1)];
+    if (!sozinho || !mantidos.length) {
+      e.comDuracao = Boolean(p.minutos);
+      // Sem duração pedida, segue como rádio: quando a fila acaba, busca mais do mesmo estilo.
+      e.radio = !sozinho && !p.minutos ? { busca: p.busca, artistas: p.artistas, modo: p.modo } : null;
+    }
     this.#iniciarProximo();
     const total = itens.reduce((s, v) => s + v.segundos, 0);
-    const resumo = p.minutos ? `\n⏱ ${formatarTempo(total)} em ${itens.length} ${p.modo === 'faixas' ? 'música(s)' : 'set(s)'}` : e.radio ? '\n📻 Sigo nesse estilo até você parar.' : '';
-    return `▶️ ${this.#descrever(e.atual)}${nota}${resumo}${this.#avisoPlayer()}`;
+    const resumo = p.minutos ? `\n⏱ ${formatarTempo(total)} em ${itens.length} ${p.modo === 'faixas' ? 'música(s)' : 'set(s)'}` : e.radio && !sozinho ? '\n📻 Sigo nesse estilo até você parar.' : '';
+    const fica = mantidos.length ? `\n📋 A fila continua, com ${mantidos.length} ${mantidos.length === 1 ? 'item' : 'itens'} que já ${mantidos.length === 1 ? 'estava' : 'estavam'} nela.` : '';
+    return `▶️ ${this.#descrever(e.atual)}${nota}${resumo}${fica}${this.#avisoPlayer()}`;
   }
 
   /**

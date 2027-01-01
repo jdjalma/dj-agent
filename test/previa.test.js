@@ -72,6 +72,7 @@ test('tocar de novo recupera o que foi parado ou terminou', async () => {
     assert.equal(dj.estado.posicao, 100);
     assert.equal(dj.estado.tocando, true);
   }
+  await dj.pedirComPrevia('limpar');
   await dj.pedirComPrevia('toca agora a música Sequence');
   const { videoId, uid } = dj.estado.atual;
   dj.estado.comDuracao = true;
@@ -137,6 +138,35 @@ test('Telegram: quais mensagens viram pedido', () => {
   assert.equal(tipo(msg('/ativar', 1, { id: -6, type: 'group' })), 'ativar');
   assert.equal(tipo(msg('/ativar', 2, { id: -6, type: 'group' })), 'ignorar');
   assert.equal(avaliarMensagem({ ...msg('', 1, grupo), migrate_to_chat_id: -100 }, ctx).grupoId, -100);
+});
+
+test('tocar agora mantém a fila', async () => {
+  const faixa = (videoId) => ({ videoId, titulo: videoId, canal: 'c', segundos: 240 });
+  const novo = () => new Dj({ interpretar: async (t) => r(t), youtube: {
+    buscar: async (b) => [1, 2, 3, 4].map((n) => faixa(`${b}${n}`)), porId: async (id) => faixa(id),
+    playlist: async () => ({ titulo: 'P', videos: [faixa('p1'), faixa('p2')], total: 2 }) } });
+  const ids = (dj) => [dj.estado.atual, ...dj.estado.fila].map((x) => x.videoId);
+  const agora = async (dj, texto) => dj.escolherSugestao((await dj.pedirComPrevia(texto)).sugestao.id, 'agora');
+
+  const dj = novo();
+  await dj.pedirComPrevia('toca rock');
+  await dj.pedirComPrevia('depois https://youtu.be/aaaaaaaaaaa');
+  const resposta = await agora(dj, 'https://music.youtube.com/watch?v=oVTpMi0-keo&drli=1');
+  assert.match(resposta.texto, /A fila continua, com 4 itens/);
+  assert.deepEqual(ids(dj), ['oVTpMi0-keo', 'aaaaaaaaaaa', 'rock2', 'rock3', 'rock4']);
+  assert.match(dj.verFila(), /1\. aaaaaaaaaaa/);
+  assert.equal(dj.estado.radio.busca, 'rock', 'no fim da fila, segue no estilo de antes');
+  await agora(dj, 'https://youtu.be/aaaaaaaaaaa');
+  assert.deepEqual(ids(dj), ['aaaaaaaaaaa', 'rock2', 'rock3', 'rock4'], 'não repete a que já estava na fila');
+  await agora(dj, 'https://www.youtube.com/playlist?list=PLabc');
+  assert.deepEqual(ids(dj), ['p1', 'p2', 'rock2', 'rock3', 'rock4']);
+
+  const outro = novo();
+  await outro.pedirComPrevia('toca rock');
+  await outro.pedirComPrevia('depois https://youtu.be/aaaaaaaaaaa');
+  await agora(outro, 'toca pagode');
+  assert.deepEqual(ids(outro), ['pagode1', 'aaaaaaaaaaa', 'pagode2', 'pagode3', 'pagode4']);
+  assert.equal(outro.estado.radio.busca, 'pagode');
 });
 
 test('Telegram: fluxo no grupo, com admin, membro comum e dono', async () => {

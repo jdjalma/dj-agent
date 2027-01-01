@@ -23,6 +23,7 @@ test('o álbum toca inteiro, na ordem, e pular vai à próxima dele', async () =
   assert.deepEqual([dj.estado.atual, ...dj.estado.fila].map((x) => x.videoId), faixas.map((x) => x.videoId));
   await dj.pedir('pular');
   assert.equal(dj.estado.atual.videoId, 'f1');
+  await dj.pedir('limpar');
   await dj.pedir('toca agora pagode');
   const d = await dj.pedirComPrevia(LINK);
   assert.match(d.texto, /Disco: 12 músicas, .*\(1 ficou de fora\)/);
@@ -57,6 +58,7 @@ test('link de artista toca o canal embaralhado e completa se houver poucas', asy
   assert.deepEqual(ids().sort(), faixas.map((x) => x.videoId).sort());
   assert.deepEqual(buscas, []);
   videos = faixas.slice(0, 1);
+  await dj.pedir('limpar');
   await dj.pedir('https://music.youtube.com/@Banda');
   assert.deepEqual(ids().sort(), ['b1', 'b2', 'f0']);
   assert.match(await dj.pedir('https://music.youtube.com/@Ninguem'), /Não encontrei esse artista/);
