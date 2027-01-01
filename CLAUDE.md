@@ -35,7 +35,7 @@ Não há dependências, build nem linter: só Node >= 22.9 e ES modules. Mantenh
 - **Pular segue a fila**, mesmo a que o DJ escolheu. Só com ela vazia é que procura parecidos.
 - **O som não para sozinho**, exceto quando a pessoa pediu um tempo (`comDuracao`).
 - **Duas músicas nunca soam juntas:** em `public/player.js` há dois decks, e o próximo carrega mudo até o atual terminar de sumir.
-- **Cota do YouTube:** cerca de 100 buscas por dia. Novas chamadas a `search` precisam passar pelo cache de `buscar()`; prefira o que já está guardado (`temGuardada`).
+- **Cota do YouTube:** cerca de 100 buscas por dia. Novas chamadas a `search` precisam passar pelo cache de `buscar()`; prefira o que já está guardado (`temGuardada`) e o canal do artista (`#doCanal`), que não conta como busca.
 - **Erros visíveis:** só `new Error('mensagem')` simples, sem `code`, chega ao usuário (`mensagemPublica`). Escreva essas mensagens para quem usa; as demais viram um aviso genérico.
 
 ## Segurança
@@ -45,6 +45,7 @@ Não há dependências, build nem linter: só Node >= 22.9 e ES modules. Mantenh
 - O endereço da API do Telegram contém o token: nunca registre a URL nem o erro original do `fetch`.
 - O servidor escuta só em `127.0.0.1` e confere `Host` e `Origin`. Não afrouxe isso: ele não tem senha.
 - A CSP proíbe script e estilo embutidos no HTML. Arquivo novo em `public/` precisa entrar em `ARQUIVOS`, em `src/servidor.js`.
+- Regex nova em texto do usuário: evite repetição dentro de repetição, como `(?:k+)+`, que trava o processo com um texto comprido. `test/seguranca.test.js` mede isso.
 - `controle: false` é um admin do grupo que não é o dono. Ação que mexe no som ou em preferências deve entrar em `SO_DONO`, em `src/dj.js`.
 
 ## Novo comando

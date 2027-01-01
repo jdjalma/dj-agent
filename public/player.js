@@ -144,12 +144,27 @@ function mostrarBloqueio() {
   avisar('bloqueado', estado?.atual?.uid);
 }
 
+let filaNaTela = '';
+function mostrarFila(fila) {
+  // Só redesenha quando muda, para não perder o foco de quem navega pelo teclado.
+  const agora = fila.map((v) => v.uid).join();
+  if (agora === filaNaTela) return;
+  filaNaTela = agora;
+  $('fila').replaceChildren(...fila.map((v) => {
+    const botao = Object.assign(document.createElement('button'), { type: 'button', textContent: v.titulo, title: 'Tocar agora' });
+    botao.addEventListener('click', () => enviar('/api/fila', { uid: v.uid }));
+    const item = document.createElement('li');
+    item.append(botao);
+    return item;
+  }));
+}
+
 function aplicar() {
   if (!estado) return;
   const { atual, fila, tocando, volume, posicao } = estado;
   $('titulo').textContent = atual?.titulo ?? 'Nada tocando';
   $('situacao').textContent = !atual ? 'Faça um pedido' : `${tocando ? 'Tocando' : 'Pausado'} · ${atual.canal} · volume ${volume}%`;
-  $('fila').replaceChildren(...fila.map((v) => Object.assign(document.createElement('li'), { textContent: v.titulo })));
+  mostrarFila(fila);
   document.title = atual && tocando ? `▶ ${atual.titulo}` : 'dj-agent';
   if (decks.length < 2) return;
 

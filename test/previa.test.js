@@ -207,7 +207,7 @@ test('Telegram: fluxo no grupo, com admin, membro comum e dono', async () => {
   await clica('q', 2);
   assert.match(ultima('sendMessage').text, /▶️ house0[\s\S]*A seguir:\n1\. house1/);
   await manda('/fila', 1);
-  assert.deepEqual(ultima('sendMessage').reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ['m']);
+  assert.deepEqual(ultima('sendMessage').reply_markup.inline_keyboard.flat().map((b) => b.callback_data), [...dj.estado.fila.map((x) => `p:${x.uid}`), 'm', 'g']);
   dj.estado.fila = Array.from({ length: 30 }, (_, i) => ({ ...v(`x${i}`), uid: `x${i}` }));
   const ordem = ids(dj);
   await clica('m', 2);
@@ -217,10 +217,25 @@ test('Telegram: fluxo no grupo, com admin, membro comum e dono', async () => {
   assert.notDeepEqual(ids(dj), ordem);
   assert.deepEqual(ids(dj).toSorted(), ordem.toSorted());
   assert.equal(dj.estado.atual.videoId, ordem[0], 'a atual segue tocando');
-  assert.equal(ultima('editMessageText').text, dj.verFila());
-  assert.equal(ultima('editMessageText').reply_markup.inline_keyboard[0][0].callback_data, 'm');
+  assert.ok(ultima('editMessageText').text.startsWith(dj.verFila()));
   await manda('@MeuDjBot não era isso', 1);
   assert.deepEqual(ids(dj), ordem);
+  // Folhear e escolher pelo número.
+  await clica('l:10', 2);
+  const pagina = ultima('editMessageText');
+  assert.match(pagina.text, /\n11\. x10 [\s\S]*20\. x19 [\s\S]*e mais 10/);
+  const botoes = pagina.reply_markup.inline_keyboard.flat();
+  assert.deepEqual(botoes.filter((b) => b.callback_data.startsWith('l:')).map((b) => b.callback_data), ['l:0', 'l:20']);
+  assert.ok(botoes.every((b) => Buffer.byteLength(b.callback_data) <= 64), 'limite do Telegram');
+  const doze = botoes.find((b) => b.text === '12').callback_data;
+  await clica(doze, 2);
+  assert.match(ultima('answerCallbackQuery').text, /Só o dono/);
+  await clica(doze, 1);
+  assert.deepEqual(ids(dj), ['x11', ...ordem.slice(1).filter((x) => x !== 'x11')], 'o resto da fila continua');
+  await clica(doze, 1);
+  assert.match(ultima('answerCallbackQuery').text, /não está mais na fila/);
+  await clica('l:abc', 1);
+  assert.match(ultima('editMessageText').text, /\n1\. x0 /);
   dj.estado.fila = [];
   await manda('/agora', 1);
   assert.ok(ultima('sendMessage').reply_markup, 'aparece mesmo com a fila vazia');

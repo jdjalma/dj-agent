@@ -38,6 +38,8 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 - Link de álbum ou playlist (YouTube ou YouTube Music) toca tudo na ordem, até 200 músicas.
 - Link da página de um artista (`/@nome`) toca as músicas do canal dele, até 200, em ordem aleatória. Se o canal tiver poucas, completa com uma busca.
 - **Misturar fila** (botão na página e em **Ver fila**, no Telegram), `aleatório` ou `mistura a fila` muda a ordem, sem parar a música atual. Também vale no pedido: `toca músicas do Astrix no aleatório`, ou `aleatório` junto com o link de uma playlist.
+- **Por artista** (mesmos lugares), ou `organiza a fila por artista`, junta as músicas de cada artista e, se a fila foi misturada, recupera a ordem que elas tinham.
+- Para escolher uma música da fila, clique nela na página ou toque no número dela em **Ver fila**, no Telegram. Ela toca na hora, e o resto da fila continua.
 - `limpa a fila` tira tudo o que vem depois, sem parar a música atual.
 - `anterior` volta uma; `não era isso` desfaz o último pedido e registra o engano em `/falhas`.
 - Na dúvida, ele pergunta em vez de tocar.
@@ -65,7 +67,7 @@ Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **P
 |---|---|---|---|
 | Ouvir a prévia | sim | sim | sim |
 | Pedir, Tocar depois desta, Pôr na fila, Ver outra sugestão, `/fila`, `/curti` | sim | sim | não |
-| Tocar agora, pular, pausar, parar, limpar ou embaralhar a fila, volume, `/naocurti` | sim | não | não |
+| Tocar agora, escolher na fila, pular, pausar, parar, limpar, embaralhar ou organizar a fila, volume, `/naocurti`, `/aprendido`, `/falhas` | sim | não | não |
 
 ## O que ele aprende
 
@@ -82,7 +84,7 @@ Com -3, o vídeo não toca mais e o artista sai das sugestões de parecidos (mas
 
 ## Limite de buscas
 
-O YouTube dá cerca de 100 buscas gratuitas por dia. Para render mais, os resultados ficam guardados por 7 dias em `dados/buscas.json`, e links quase não gastam. Se acabar, ele avisa a hora em que volta e usa o que já buscou.
+O YouTube dá cerca de 100 buscas gratuitas por dia. Para render mais, os resultados ficam guardados por 7 dias em `dados/buscas.json`, e links quase não gastam. Quando a fila acaba, ele usa primeiro o que já buscou e as músicas do canal do artista, que não contam como busca; só pesquisa se não houver nada novo ali. Se acabar, ele avisa a hora em que volta e usa o que já buscou.
 
 ## IA local (opcional)
 

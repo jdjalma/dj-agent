@@ -90,7 +90,7 @@ export class Memoria {
       this.#gravar();
       return true;
     }
-    const existia = [this.dados.gosto, this.dados.similares, this.dados.usados].map((o) => k in o && delete o[k]).some(Boolean);
+    const existia = [this.dados.gosto, this.dados.similares, this.dados.usados].map((o) => Object.hasOwn(o, k) && delete o[k]).some(Boolean);
     if (existia) this.#gravar();
     return existia;
   }

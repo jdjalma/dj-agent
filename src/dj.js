@@ -11,11 +11,11 @@ const MAX_ERROS_SEGUIDOS = 5;
 const MAX_HISTORICO = 300;
 const ESTILO_PADRAO = 'melodic techno';
 const MAX_SUGESTOES = 50;
-const MAX_LISTADOS = 10;
+export const MAX_LISTADOS = 10;
 const MAX_ANTERIORES = 20;
 const MAX_RETOMADAS = 3;
 const ERRO_TRANSMISSAO = 5; // o YouTube cortou no meio; os outros códigos são de vídeo que não toca
-const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'embaralhar', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
+const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'embaralhar', 'porartista', 'aprendido', 'falhas', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
 const OUVIU_S = 300;
 const PULOU_CEDO_S = 180;
 // Cada busca gasta 1% da cota diária do YouTube.
@@ -27,8 +27,11 @@ const QUANTIDADE_PARECIDOS = { set: 6, faixas: 15 };
 const CANDIDATOS_PARECIDOS = 12;
 const QUANTIDADE_ADICIONAR = { set: 1, faixas: 5 };
 const DURACAO_MAX_FAIXA_S = 900;
+const MAX_FILA = 1000;
+const MAX_CANAIS = 50;
 const MIN_DO_CANAL = 3; // com menos que isso, completa com uma busca pelo nome
 
+/** O nome aparece inteiro no título ou no canal? */
 const citaArtista = (v, nome) => ` ${separar(`${v.titulo} ${v.canal}`)} `.includes(` ${separar(nome)} `);
 
 export const AJUDA = `🎧 É só pedir:
@@ -44,7 +47,7 @@ export const AJUDA = `🎧 É só pedir:
 • músicas parecidas com a música Strobe
 • adiciona deep house
 • ou mande um link do YouTube ou YouTube Music (música, álbum, playlist ou artista)
-• aleatório (embaralha a fila), toca músicas do Astrix no aleatório
+• aleatório (embaralha a fila), organiza por artista, toca músicas do Astrix no aleatório
 
 Se algo já toca, mostro a sugestão para você ouvir antes. Para ir direto:
 • toca agora techno
@@ -55,7 +58,7 @@ Me ensine: /curti, /naocurti, "mais disso". Veja em /aprendido, apague com /esqu
 
 Entendi errado? Mande "não era isso" que eu volto.
 
-Comandos: /agora /fila /aleatorio /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
+Comandos: /agora /fila /aleatorio /porartista /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
 
 export function formatarTempo(seg) {
   const h = Math.floor(seg / 3600);
@@ -101,6 +104,28 @@ export function candidatosArtista({ titulo, canal }) {
   return [...new Set([...ordem, ...comecos])].filter((n) => n.length > 1 && !ehGenero(separar(n)));
 }
 
+const junto = (t) => separar(t).replaceAll(' ', '');
+/** O canal é do próprio artista? Conta "TimMaiaVEVO" e deixa de fora coletâneas e canais de fãs. */
+const canalDoArtista = (canal, artista) => citaArtista({ titulo: '', canal }, artista) || (junto(artista).length >= 5 && junto(canal).startsWith(junto(artista)));
+
+/** O artista mais provável de um item da fila, para agrupar. Não consulta nada. */
+function artistaDe(v) {
+  if (v.origem && !ehGenero(v.origem) && citaArtista(v, v.origem)) return v.origem;
+  const nomes = candidatosArtista(v);
+  return nomes.find((n) => canalDoArtista(v.canal, n)) ?? nomes[0] ?? v.canal;
+}
+
+/** Junta as músicas de cada artista, na ordem em que estavam antes de misturar. */
+function agruparPorArtista(lista) {
+  const grupos = new Map();
+  const emOrdem = lista.map((v, i) => ({ v, n: v.ordem ?? MAX_FILA + i })).sort((a, b) => a.n - b.n);
+  for (const { v } of emOrdem) {
+    const k = junto(artistaDe(v));
+    grupos.set(k, [...(grupos.get(k) ?? []), v]);
+  }
+  return [...grupos.values()].flat();
+}
+
 /** Alterna as listas (1º de cada, 2º de cada…) para nenhum artista dominar a fila. */
 export function intercalar(listas) {
   const vistos = new Map();
@@ -134,6 +159,7 @@ export class Dj extends EventEmitter {
     this.ultimoPedido = null;
     this.retomada = { videoId: null, vezes: 0, posicao: 0 };
     this.sugestoes = new Map();
+    this.canais = new Map(); // o que já foi aberto do canal de cada artista
     this.errosSeguidos = 0;
     this.playerConectado = false;
     if (arquivo) {
@@ -213,12 +239,15 @@ export class Dj extends EventEmitter {
         Object.assign(e, { fila: [], comDuracao: false }); this.#mudou();
         return `🧹 Fila limpa: ${quantas === 1 ? 'saiu 1 item' : `saíram ${quantas} itens`}.${e.atual ? ` Continua: ${this.#descrever(e.atual)}\nDepois dela, escolho algo parecido.` : ''}\nFoi sem querer? Mande "não era isso".`;
       }
+      case 'porartista':
       case 'embaralhar': {
-        if (e.fila.length < 2) return `${e.fila.length ? 'Só há um item na fila' : 'A fila está vazia'}: não tenho o que embaralhar. Peça assim: toca músicas do Astrix no aleatório.`;
+        const misturar = p.acao === 'embaralhar';
+        if (e.fila.length < 2) return `${e.fila.length ? 'Só há um item na fila' : 'A fila está vazia'}: não tenho o que ${misturar ? 'embaralhar. Peça assim: toca músicas do Astrix no aleatório' : 'organizar'}.`;
         // O que as pessoas pediram continua antes do que o DJ escolheu.
-        const fila = e.fila.map(({ seguida, ...v }) => v);
-        e.fila = [...embaralhar(fila.filter((v) => v.manual)), ...embaralhar(fila.filter((v) => !v.manual))]; this.#mudou();
-        return `🔀 Fila embaralhada. A próxima é: ${this.#descrever(e.fila[0])}`;
+        const fila = e.fila.map(({ seguida, ...v }, i) => (misturar ? { ...v, ordem: v.ordem ?? i } : v));
+        const arrumar = misturar ? embaralhar : agruparPorArtista;
+        e.fila = [...arrumar(fila.filter((v) => v.manual)), ...arrumar(fila.filter((v) => !v.manual))]; this.#mudou();
+        return `${misturar ? '🔀 Fila embaralhada' : '🎤 Fila organizada por artista'}. A próxima é: ${this.#descrever(e.fila[0])}`;
       }
       case 'volume':
         e.volume = Math.min(100, Math.max(0, p.valor ?? e.volume + p.delta)); this.#mudou();
@@ -318,7 +347,7 @@ export class Dj extends EventEmitter {
       const artista = await this.#descobrirArtista(atual);
       let achado = null;
       try {
-        achado = artista && await this.#buscarParecidos([artista], modo);
+        achado = artista && await this.#seguirArtista(atual, artista, modo);
         if (!achado && !e.radio) achado = await this.#buscarMesmoEstilo(atual, modo);
       } catch (erro) {
         nota = `\n⚠️ ${mensagemPublica(erro)}`;
@@ -373,8 +402,72 @@ export class Dj extends EventEmitter {
     };
   }
 
-  /** Sets de artistas parecidos com os citados. Devolve null se não der para descobrir. */
-  async #buscarParecidos(citados, modo) {
+  /** Depois de um artista: parecidos já buscados, o canal dele e, só então, pesquisas novas. */
+  async #seguirArtista(v, artista, modo) {
+    return await this.#buscarParecidos([artista], modo, 0)
+      ?? await this.#doCanal(v, artista, modo)
+      ?? await this.#buscarParecidos([artista], modo);
+  }
+
+  /** O mesmo para o rádio: o que dá para tocar sem gastar pesquisa, ou null. */
+  async #semPesquisar(radio, v) {
+    const modo = radio.modo ?? 'set';
+    if (radio.artistas) {
+      const parecidos = await this.#buscarParecidos(radio.artistas, modo, 0);
+      if (parecidos) return parecidos;
+    } else if (this.youtube.temGuardada?.(radio.busca, modo)) {
+      const videos = (await this.#buscar(radio)).videos.filter((x) => this.#inedito(x));
+      if (videos.length) return { videos };
+    }
+    if (!v || !this.youtube.canal) return null;
+    const artista = await this.#descobrirArtista(v);
+    return artista && this.#doCanal(v, artista, modo);
+  }
+
+  /** Inéditas do canal do artista: abrir um canal não conta como pesquisa. Falhar aqui nunca impede o resto. */
+  async #doCanal(v, artista, modo) {
+    // Quem acabou de dizer "não curti" não quer mais do mesmo.
+    if (!this.youtube.canal || this.memoria.videoRejeitado(v.videoId) || this.memoria.gostoPor(artista) < 0) return null;
+    const chave = `${modo}:${junto(artista)}`;
+    let videos = this.canais.get(chave);
+    if (!videos) {
+      try {
+        videos = await this.#abrirCanal(v, artista, modo);
+      } catch (erro) {
+        console.warn(`[canal] ${erro.message}`);
+        return null;
+      }
+      this.canais.set(chave, videos);
+      if (this.canais.size > MAX_CANAIS) this.canais.delete(this.canais.keys().next().value);
+    }
+    const ineditos = videos.filter((x) => x.videoId !== v.videoId && this.#inedito(x));
+    if (!ineditos.length) return null;
+    return { videos: embaralhar(ineditos).map((x) => ({ ...x, origem: artista, formato: modo === 'set' ? 'set' : 'faixas' })), nota: `\n🔎 Mais de ${artista}, do canal dele` };
+  }
+
+  async #abrirCanal(v, artista, modo) {
+    // Os canais "Topic", do YouTube Music, não abrem.
+    if (!/ - Topic$/i.test(v.canal) && canalDoArtista(v.canal, artista)) {
+      const id = v.canalId ?? (await this.youtube.porId(v.videoId))?.canalId;
+      const canal = id && await this.youtube.canal(id, modo);
+      if (canal?.videos.length) return canal.videos;
+    }
+    const nome = junto(artista);
+    if (!/^[a-z0-9]{3,}$/.test(nome)) return [];
+    const conhecidas = [...new Set((await this.similares?.principais?.(artista) ?? []).map(separar))].filter((t) => t.length >= 4 && t !== separar(artista));
+    if (!conhecidas.length) return [];
+    for (const ref of [`@${nome}`, `@${nome}official`, `@${nome}oficial`]) {
+      const canal = await this.youtube.canal(ref, modo);
+      if (!canal || !canalDoArtista(canal.nome, artista)) continue;
+      // O endereço é um palpite e pode ser de um homônimo: o canal precisa ter músicas conhecidas do artista.
+      const provas = conhecidas.filter((t) => canal.videos.some((x) => citaArtista({ ...x, canal: '' }, t)));
+      if (provas.length >= MIN_DO_CANAL) return canal.videos;
+    }
+    return [];
+  }
+
+  /** Sets de artistas parecidos com os citados. Devolve null se não der para descobrir. maxBuscas 0: só os já buscados. */
+  async #buscarParecidos(citados, modo, maxBuscas = MAX_BUSCAS_PARECIDOS) {
     if (!this.similares) return null;
     const listas = [];
     for (const artista of citados) {
@@ -396,7 +489,7 @@ export class Dj extends EventEmitter {
     let gastas = 0;
     // Entre os mais parecidos, primeiro os que já foram buscados: não gastam cota.
     for (const nome of [...candidatos.filter(gratis), ...candidatos.filter((n) => !gratis(n))]) {
-      if (!gratis(nome) && ++gastas > MAX_BUSCAS_PARECIDOS) break;
+      if (!gratis(nome) && ++gastas > maxBuscas) break;
       try {
         // A busca do YouTube é aproximada: só vale vídeo que cita mesmo o artista.
         const videos = (await this.#procurar(nome, modo))
@@ -534,6 +627,7 @@ export class Dj extends EventEmitter {
     this.errosSeguidos = 0;
 
     if (!agora) {
+      if (e.fila.length + itens.length > MAX_FILA) return `A fila está cheia: cabem ${MAX_FILA} itens. Espere um pouco ou mande "limpa a fila".`;
       itens = itens.map((v) => ({ ...v, manual: true, ...(quando === 'seguida' && { seguida: true }) }));
       // Vários "em seguida" tocam na ordem em que foram pedidos.
       const fimDosSeguintes = e.fila.findIndex((v) => !v.seguida);
@@ -586,20 +680,37 @@ export class Dj extends EventEmitter {
     if (p.acao === 'fila' || p.acao === 'agora') return { texto: await this.#executar(p, texto) };
     const imediato = !this.estado.atual || p.quando === 'seguida' || (p.quando === 'agora' && controle);
     if (p.acao !== 'tocar' || (imediato && p.quando !== 'previa')) {
-      return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto), ['limpar', 'embaralhar'].includes(p.acao)) };
+      return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto), ['limpar', 'embaralhar', 'porartista'].includes(p.acao)) };
     }
     const plano = await this.#preparar(p, texto);
     return plano.erro ? { texto: plano.erro } : this.#sugerir(plano, texto);
   }
 
   /** O que toca e o que vem depois. Só consulta: não interfere no "não era isso". */
-  verFila() {
+  verFila(inicio = 0) {
     const { atual, fila, radio, tocando } = this.estado;
     const agora = atual ? `${tocando ? '▶️' : '⏸'} ${this.#descrever(atual)}\n\n` : '';
     if (!fila.length) return `${agora}${radio ? `Fila vazia. Quando acabar, busco mais ${radio.busca}.` : 'A fila está vazia.'}`;
-    const linhas = fila.slice(0, MAX_LISTADOS).map((v, i) => `${i + 1}. ${this.#descrever(v)}`);
-    if (fila.length > MAX_LISTADOS) linhas.push(`… e mais ${fila.length - MAX_LISTADOS}`);
+    const linhas = fila.slice(inicio, inicio + MAX_LISTADOS).map((v, i) => `${inicio + i + 1}. ${this.#descrever(v)}`);
+    const depois = fila.length - inicio - MAX_LISTADOS;
+    if (depois > 0) linhas.push(`… e mais ${depois}`);
     return `${agora}📋 A seguir:\n${linhas.join('\n')}`;
+  }
+
+  /** Toca agora um item da fila, e o resto continua na mesma ordem. Devolve { texto }, ou { alerta } se nada mudou. */
+  tocarDaFila(uid, { controle = true } = {}) {
+    return this.#emOrdem(async () => {
+      const e = this.estado;
+      if (!controle) return { alerta: 'Só o dono pode escolher o que toca agora.' };
+      const item = e.fila.find((v) => v.uid === uid);
+      if (!item) return { alerta: 'Essa música não está mais na fila.' };
+      return { texto: await this.#lembrando(`escolher na fila: ${item.titulo}`, async () => {
+        e.fila = [item, ...e.fila.filter((v) => v !== item)];
+        this.errosSeguidos = 0;
+        this.#iniciarProximo();
+        return `▶️ ${this.#descrever(item)}${this.#avisoPlayer()}`;
+      }) };
+    });
   }
 
   /** Guarda como estava antes do pedido, para "não era isso" poder voltar. */
@@ -737,7 +848,7 @@ export class Dj extends EventEmitter {
     const e = this.estado;
     if (!e.fila.length && e.radio) {
       try {
-        const { videos } = await this.#buscar(e.radio);
+        const { videos } = await this.#semPesquisar(e.radio, e.atual) ?? await this.#buscar(e.radio);
         e.fila = escolher(videos.filter((v) => v.videoId !== e.atual?.videoId), { jaTocados: new Set(e.historico), quantidade: (e.radio.artistas ? QUANTIDADE_PARECIDOS : QUANTIDADE)[e.radio.modo ?? 'set'] }).map((v) => ({ ...v, uid: randomUUID() }));
       } catch (erro) {
         this.emit('aviso', `⚠️ ${mensagemPublica(erro)}`);
@@ -768,7 +879,7 @@ export class Dj extends EventEmitter {
 
   async #acharSemelhantes(v, modo) {
     const artista = await this.#descobrirArtista(v);
-    const achado = artista && await this.#buscarParecidos([artista], modo);
+    const achado = artista && await this.#seguirArtista(v, artista, modo);
     if (achado) return { ...achado, radio: { busca: artista, artistas: [artista], modo } };
     return this.#buscarMesmoEstilo(v, modo);
   }

@@ -55,6 +55,7 @@ const TABELA = [
   ['embaralhar', q(
     '(?:embaralh(?:a|ar|e)|mistur(?:a|ar|e))(?: (?:tudo|ai|(?:a |essa |minha )?(?:fila|lista|playlist)|(?:as |os )?(?:musicas|itens))(?: (?:toda|da fila))?)?',
     '(?:(?:toca|tocar|toque|coloca|bota|poe|deixa|liga|ativa)(?: (?:tudo|a fila|as musicas))? )?(?:(?:no|em|o) )?(?:modo |ordem )?(?:aleatori[oa]|shuffle)', '(?:fila|lista|playlist) aleatoria')],
+  ['porartista', q('(?:(?:organiz|orden|agrup|restaur|arrum|separ)(?:a|ar|e)|junt(?:a|ar|e)|volt(?:a|ar|e)) (?:a |as |os |essa |minha )?(?:(?:fila|lista|playlist|musicas|itens)(?: da fila)? )?por artistas?', '(?:restaur|organiz|orden|arrum)(?:a|ar|e) (?:a |essa |minha )?(?:fila|lista|playlist)', '(?:(?:fila|lista|playlist) )?por ?artistas?')],
   ['sofaixas', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:as )?(?:musicas|faixas)(?: (?:avulsas|normais))?(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?', '(?:sem|chega de|nao quero(?: mais)?|para (?:com|de tocar)(?: os)?|nao toca(?: mais)?) sets?')],
   ['sosets', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:os )?sets(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?')],
   ['formatolivre', q('(?:toca |pode tocar )?(?:musicas e sets|sets e musicas)', 'formato (?:livre|automatico|normal)')],
@@ -62,7 +63,8 @@ const TABELA = [
   ['comefeitos', q('(?:toca |coloca |deixa )?com (?:os )?efeitos?', '(?:liga|volta|ativa|coloca|poe) (?:o|os|com os)? ?efeitos?')],
   ['aprendido', q('(?:o )?(?:que (?:voce |vc )?)?(?:ja )?aprend(?:ido|eu)')],
   ['falhas', q('falhas', '(?:seus )?erros')],
-  ['conversa', q('(?:(?:valeu|vlw|obrigad[oa]|brigad[oa]|tmj|blz|beleza|ok|okay|certo|isso|isso ai|k{2,}|(?:ha)+|rs+|bom dia|boa tarde|boa noite|tudo bem|tudo bom|galera|pessoal|gente|dj|mano|demais)[, ]*)+')],
+  // Os (?!…) evitam que uma risada comprida trave a análise, tentando todas as divisões possíveis.
+  ['conversa', q('(?:(?:valeu|vlw|obrigad[oa]|brigad[oa]|tmj|blz|beleza|ok|okay|certo|isso|isso ai|k{2,}(?!k)|(?:ha)+(?!ha)|rs+|bom dia|boa tarde|boa noite|tudo bem|tudo bom|galera|pessoal|gente|dj|mano|demais)[, ]*)+')],
   ['ajuda', q('ajuda', 'help', 'start', 'oi+', 'ola', 'opa', 'como (?:funciona|(?:eu )?(?:uso|peco)|usa)(?: isso)?', 'o que (?:voce|vc) (?:faz|sabe fazer)', 'comandos')],
 ];
 

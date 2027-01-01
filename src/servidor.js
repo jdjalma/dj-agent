@@ -74,7 +74,7 @@ export function criarServidor(dj, porta) {
         });
         return;
       }
-      if (req.method === 'POST' && ['/api/pedido', '/api/escolha', '/api/player'].includes(pathname)) {
+      if (req.method === 'POST' && ['/api/pedido', '/api/escolha', '/api/fila', '/api/player'].includes(pathname)) {
         if (!req.headers['content-type']?.startsWith('application/json')) return responder(415, { erro: 'Envie JSON' });
         let dados;
         try { dados = await lerJson(req); } catch { return responder(400, { erro: 'JSON inválido' }); }
@@ -83,6 +83,7 @@ export function criarServidor(dj, porta) {
           return responder(200, { ok: true });
         }
         if (pathname === '/api/escolha') return responder(200, await dj.escolherSugestao(String(dados?.id), dados?.acao));
+        if (pathname === '/api/fila') return responder(200, await dj.tocarDaFila(String(dados?.uid)));
         if (typeof dados?.texto !== 'string') return responder(400, { erro: 'Falta o texto' });
         return responder(200, await dj.pedirComPrevia(dados.texto.slice(0, 500)));
       }

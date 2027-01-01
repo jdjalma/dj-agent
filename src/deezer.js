@@ -12,7 +12,17 @@ export function criarDeezer({ fetchImpl = fetch } = {}) {
     if (!r.ok || !d || d.error) throw new Error(`O Deezer não respondeu (${d?.error?.message ?? r.status}).`);
     return d.data ?? [];
   }
+  // Há perfis homônimos: entre os de nome igual, vale o mais seguido.
+  async function encontrar(artista) {
+    const achados = await chamar(`/search/artist?limit=10&q=${encodeURIComponent(artista)}`);
+    return { achados, igual: achados.filter((a) => separar(a.name) === separar(artista)).sort((a, b) => b.nb_fan - a.nb_fan)[0] };
+  }
   return {
+    /** Títulos das músicas mais ouvidas do artista. */
+    async principais(artista) {
+      const { igual } = await encontrar(artista);
+      return igual ? (await chamar(`/artist/${igual.id}/top?limit=50`)).map((m) => m.title_short ?? m.title) : [];
+    },
     /** Nome oficial, se existir um artista conhecido com exatamente esse nome. */
     async artistaExato(nome) {
       const achados = await chamar(`/search/artist?limit=10&q=${encodeURIComponent(nome)}`);
@@ -24,10 +34,8 @@ export function criarDeezer({ fetchImpl = fetch } = {}) {
     },
     /** [{ nome, peso }], do mais ao menos parecido. Lista vazia se o artista não é conhecido. */
     async similares(artista) {
-      const achados = await chamar(`/search/artist?limit=10&q=${encodeURIComponent(artista)}`);
-      // Há perfis homônimos: entre os de nome igual, vale o mais seguido.
-      const iguais = achados.filter((a) => separar(a.name) === separar(artista)).sort((a, b) => b.nb_fan - a.nb_fan);
-      const escolhido = iguais[0] ?? achados[0];
+      const { achados, igual } = await encontrar(artista);
+      const escolhido = igual ?? achados[0];
       if (!escolhido) return [];
       const lista = await chamar(`/artist/${escolhido.id}/related?limit=40`);
       return lista.map((a, i) => ({ nome: a.name.replace(/\s*\([^)]*\)$/, ''), peso: 1 - i / lista.length }));

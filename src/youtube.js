@@ -54,6 +54,9 @@ export function soFaixas(videos) {
   });
 }
 
+/** Deixa só os mixes longos. */
+const soSets = (videos) => videos.filter((v) => v.segundos > 1200 && !/\b(podcast|interview|entrevista|tutorial|how to|reaction|react|documentary|review)\b/i.test(v.titulo));
+
 const FILTROS = {
   set: { maxResults: '50', videoDuration: 'long' },
   faixas: { maxResults: '50', videoDuration: 'medium', videoCategoryId: '10' },
@@ -106,6 +109,7 @@ export function criarYoutube({ chave, regiao = 'BR', arquivo, fetchImpl = fetch 
       videoId: v.id,
       titulo: v.snippet.title,
       canal: v.snippet.channelTitle,
+      canalId: v.snippet.channelId,
       segundos: duracaoIso(v.contentDetails.duration),
       estilo: estiloDoVideo({ titulo: v.snippet.title, canal: v.snippet.channelTitle, tags: v.snippet.tags }),
     }));
@@ -144,15 +148,15 @@ export function criarYoutube({ chave, regiao = 'BR', arquivo, fetchImpl = fetch 
       const [info, videos] = await Promise.all([chamar('playlists', { part: 'snippet', id }), emLotes(lista.ids)]);
       return { titulo: (info.items?.[0]?.snippet.title ?? 'Playlist').replace(/^Album - /, ''), videos, total: lista.total };
     },
-    /** { nome, videos } com as músicas publicadas no canal, ou null se ele não existe. ref: '@nome', 'UC…' ou 'user/nome'. */
-    async canal(ref) {
+    /** { nome, videos } com as músicas (ou sets) publicadas no canal, ou null se ele não existe. ref: '@nome', 'UC…' ou 'user/nome'. */
+    async canal(ref, modo = 'faixas') {
       const filtro = ref.startsWith('@') ? { forHandle: ref } : ref.startsWith('user/') ? { forUsername: ref.slice(5) } : { id: ref };
       const canal = (await chamar('channels', { part: 'snippet,contentDetails', ...filtro })).items?.[0];
       if (!canal) return null;
       const envios = canal.contentDetails?.relatedPlaylists?.uploads;
       const lista = envios ? await lerLista(envios) : null;
       const nome = canal.snippet.title.replace(/\s*-\s*topic$|\s+(?:official|oficial)(?:\s+channel)?$|\s*vevo$/i, '').trim();
-      return { nome: nome || canal.snippet.title, videos: soFaixas(await emLotes(lista?.ids ?? [])) };
+      return { nome: nome || canal.snippet.title, videos: (modo === 'set' ? soSets : soFaixas)(await emLotes(lista?.ids ?? [])) };
     },
     async buscar(busca, modo = 'set') {
       const k = chaveDe(busca, modo);

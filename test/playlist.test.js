@@ -111,6 +111,20 @@ test('embaralhar a fila não mexe no som, mantém os pedidos na frente e pode se
   assert.deepEqual(ids(), antes.filter((id) => id !== tocou));
 });
 
+test('por artista: junta e recupera a ordem de antes de misturar', async () => {
+  for (const t of ['por artista', '/porartista', 'organiza a fila por artista', 'restaurar fila por artista', 'restaura a fila', 'organizar fila por artista']) assert.deepEqual(r(t), { acao: 'porartista' }, t);
+  const m = (id, titulo, canal = 'x') => ({ ...v(id), titulo, canal });
+  const videos = [m('a1', 'Astrix - Um'), m('b1', 'Um Nome', 'Banda - Topic'), m('a2', 'Astrix - Dois'), m('c1', 'Cara & Outro - Um'), m('b2', 'Dois', 'Banda - Topic'), m('a3', 'Astrix - Três'), m('c2', 'Dois', 'CaraVEVO')];
+  const dj = new Dj({ interpretar: async (t) => r(t), youtube: { porId: async (id) => v(id), playlist: async () => ({ titulo: 'D', videos, total: 7 }) } });
+  await dj.pedirComPrevia('https://youtu.be/dQw4w9WgXcQ');
+  await dj.pedirComPrevia(`depois ${LINK}`);
+  for (let i = 0; i < 3; i++) await dj.pedirComPrevia('mistura a fila');
+  assert.match((await dj.pedirComPrevia('por artista', { controle: false })).texto, /Só o dono/);
+  assert.match((await dj.pedirComPrevia('por artista')).texto, /organizada por artista/);
+  assert.deepEqual(dj.estado.fila.map((x) => x.videoId), ['a1', 'a2', 'a3', 'b1', 'b2', 'c1', 'c2']);
+  assert.equal(dj.estado.atual.videoId, 'dQw4w9WgXcQ');
+});
+
 test('lê todas as páginas da playlist e trata a que não existe', async () => {
   const chamadas = [];
   const fetchImpl = async (url) => {

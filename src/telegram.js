@@ -1,10 +1,11 @@
 import { setTimeout as esperar } from 'node:timers/promises';
 import { gravarJson, lerJson } from './arquivo.js';
+import { MAX_LISTADOS } from './dj.js';
 
 const IDADE_MAXIMA_S = 120;
 const VALIDADE_ADMIN_MS = 60_000;
 const VER_FILA = { text: '📋 Ver fila', callback_data: 'q' };
-const MISTURAR = { text: '🔀 Misturar fila', callback_data: 'm' };
+const ARRUMAR = { m: { texto: '🔀 Misturar', pedido: 'embaralhar', feito: '🔀 Fila misturada' }, g: { texto: '🎤 Por artista', pedido: 'porartista', feito: '🎤 Fila organizada por artista' } };
 const ESCOLHAS = { a: 'agora', s: 'seguida', f: 'fim', o: 'outra', x: 'errado', y: 'sim', n: 'nao' };
 
 /** Decide o que fazer com a mensagem. Não consulta o Telegram: quem é admin é conferido depois. */
@@ -44,6 +45,17 @@ export function teclado({ id, link, temOutra }) {
   ] };
 }
 
+/** Um número por música da página, para tocar na hora; depois as páginas e as ações da fila. */
+function tecladoFila(fila, inicio) {
+  const numeros = fila.slice(inicio, inicio + MAX_LISTADOS).map((v, i) => ({ text: `${inicio + i + 1}`, callback_data: `p:${v.uid}` }));
+  const paginas = [
+    ...(inicio > 0 ? [{ text: '◀️ Anteriores', callback_data: `l:${Math.max(0, inicio - MAX_LISTADOS)}` }] : []),
+    ...(fila.length > inicio + MAX_LISTADOS ? [{ text: 'Próximas ▶️', callback_data: `l:${inicio + MAX_LISTADOS}` }] : []),
+  ];
+  const acoes = fila.length > 1 ? Object.entries(ARRUMAR).map(([k, a]) => ({ text: a.texto, callback_data: k })) : [];
+  return { inline_keyboard: [numeros.slice(0, 5), numeros.slice(5), paginas, acoes].filter((l) => l.length) };
+}
+
 const tecladoSimNao = ({ id }) => ({ inline_keyboard: [[{ text: '✅ Sim', callback_data: `y:${id}` }, { text: '❌ Não', callback_data: `n:${id}` }]] });
 
 export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
@@ -67,16 +79,21 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
   }
   const tentar = (metodo, corpo) => chamar(metodo, corpo).catch((e) => console.error(`[telegram] ${metodo} falhou: ${e.message}`));
 
-  const conteudo = ({ texto, sugestao, confirmacao, comFila, misturar }) => ({
+  const conteudo = ({ texto, sugestao, confirmacao, comFila, teclas }) => ({
     text: texto.slice(0, 4000),
     link_preview_options: sugestao ? { url: sugestao.link, prefer_small_media: true } : { is_disabled: true },
     ...(sugestao && { reply_markup: teclado(sugestao) }),
     ...(confirmacao && { reply_markup: tecladoSimNao(confirmacao) }),
     ...(comFila && !sugestao && !confirmacao && { reply_markup: { inline_keyboard: [[VER_FILA]] } }),
-    ...(misturar && { reply_markup: { inline_keyboard: [[MISTURAR]] } }),
+    ...(teclas && { reply_markup: teclas }),
   });
-  /** A lista da fila, com o botão de misturar quando há o que misturar. */
-  const mensagemFila = () => ({ texto: dj.verFila(), misturar: dj.estado.fila.length > 1 });
+  /** A lista da fila, com botões para escolher a música, folhear e arrumar. */
+  function mensagemFila(pedido = 0) {
+    const { fila } = dj.estado;
+    // A fila pode ter encolhido desde que a mensagem foi enviada.
+    const inicio = Number.isInteger(pedido) && pedido > 0 && pedido < fila.length ? pedido : 0;
+    return { texto: `${dj.verFila(inicio)}${fila.length ? '\n\n👇 Toque no número para tocar agora.' : ''}`, ...(fila.length && { teclas: tecladoFila(fila, inicio) }) };
+  }
   const responder = (msg, resposta) => tentar('sendMessage', {
     chat_id: msg.chat.id,
     ...conteudo(resposta),
@@ -85,6 +102,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
 
   function definirGrupo(id) {
     dados.grupoId = id;
+    admins.clear(); // ser admin de um grupo não vale para o outro
     if (arquivo) gravarJson(arquivo, dados);
   }
 
@@ -134,14 +152,22 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
       // Mensagem nova: a sugestão continua lá para ser escolhida.
       return responder(q.message, mensagemFila());
     }
-    if (q.data === MISTURAR.callback_data) {
-      const antes = dj.estado.fila;
-      const { texto } = await dj.pedirComPrevia('embaralhar', { controle: dono });
-      if (dj.estado.fila === antes) return avisar(texto); // não é o dono, ou não havia o que misturar
-      await tentar('answerCallbackQuery', { callback_query_id: q.id, text: '🔀 Fila misturada' });
-      return tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo(mensagemFila()) });
-    }
     const [letra, id] = String(q.data).split(':');
+    const atualizarFila = async (inicio, aviso) => {
+      await tentar('answerCallbackQuery', { callback_query_id: q.id, ...(aviso && { text: aviso }) });
+      return tentar('editMessageText', { chat_id: chat.id, message_id: q.message.message_id, ...conteudo(mensagemFila(inicio)) });
+    };
+    if (letra === 'l') return atualizarFila(Number(id));
+    if (letra === 'p') {
+      const { alerta } = await dj.tocarDaFila(id, { controle: dono });
+      return alerta ? avisar(alerta) : atualizarFila(0, '▶️ Tocando agora');
+    }
+    if (Object.hasOwn(ARRUMAR, letra)) {
+      const antes = dj.estado.fila;
+      const { texto } = await dj.pedirComPrevia(ARRUMAR[letra].pedido, { controle: dono });
+      if (dj.estado.fila === antes) return avisar(texto); // não é o dono, ou não havia o que arrumar
+      return atualizarFila(0, ARRUMAR[letra].feito);
+    }
     const r = await dj.escolherSugestao(id, ESCOLHAS[letra], { controle: dono });
     if (r.alerta) return avisar(r.alerta);
     await avisar();
@@ -153,7 +179,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     usuario = (await chamar('getMe')).username;
     await chamar('setMyCommands', { commands: [
       ['tocar', 'Ex.: /tocar algo parecido com Day Din'], ['agora', 'O que está tocando'], ['fila', 'Próximos'], ['pular', 'Próximo'], ['anterior', 'Voltar à anterior'],
-      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['aleatorio', 'Embaralhar a fila'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
+      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['aleatorio', 'Embaralhar a fila'], ['porartista', 'Organizar a fila por artista'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
       ['curti', 'Gostei deste'], ['naocurti', 'Não tocar mais este'], ['aprendido', 'O que já aprendi'],
       ['falhas', 'Pedidos que não entendi'], ['ajuda', 'Exemplos de pedidos'],
     ].map(([command, description]) => ({ command, description })) });

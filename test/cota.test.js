@@ -64,3 +64,43 @@ test('parecidos usam primeiro o que já foi buscado', async () => {
   await dj.pedir('toca algo parecido com Fulano');
   assert.deepEqual(buscas, ['Cinco', 'Um', 'Dois']);
 });
+
+test('a fila acabou: usa o canal do artista antes de pesquisar', async () => {
+  const faixa = (videoId, titulo, canal = 'Banda Official') => ({ videoId, titulo, canal, canalId: 'UC1', segundos: 240 });
+  const montar = (canais, atual = faixa('a', 'Banda - A')) => {
+    const buscas = []; const abertos = [];
+    const dj = new Dj({
+      interpretar: async (t) => r(t),
+      similares: { artistaExato: async (n) => (n === 'Banda' ? n : null), similares: async () => [{ nome: 'Outra', peso: 1 }], principais: async () => ['Estrada', 'Saudade', 'Janela'] },
+      youtube: {
+        buscar: async (b) => { buscas.push(b); return [1, 2, 3].map((n) => faixa(`${b}${n}`, `${b} - ${n}`)); }, temGuardada: () => false,
+        canal: async (ref) => { abertos.push(ref); return canais[ref] ?? null; },
+      },
+    });
+    Object.assign(dj.estado, { atual: { ...atual, uid: 'u', formato: 'faixas' }, tocando: true });
+    return { dj, buscas, abertos, ids: () => [dj.estado.atual, ...dj.estado.fila].map((x) => x.videoId).sort() };
+  };
+  const videos = ['a', 'b', 'c', 'd'].map((n) => faixa(n, `Banda - ${n}`));
+
+  const normal = montar({ UC1: { nome: 'Banda', videos } });
+  await normal.dj.eventoPlayer({ tipo: 'fim', uid: 'u' });
+  assert.deepEqual(normal.ids(), ['b', 'c', 'd'], 'só inéditas, sem a que acabou de tocar');
+  assert.deepEqual(normal.buscas, []);
+  for (let i = 0; i < 3; i++) await normal.dj.pedir('pular');
+  assert.deepEqual(normal.buscas, ['Outra'], 'esgotado o canal, pesquisa');
+  assert.deepEqual(normal.abertos, ['UC1'], 'não abre o canal de novo');
+
+  // Canal "Topic" não abre: tenta o oficial pelo nome, e homônimo não vale.
+  const topic = montar({ '@banda': { nome: 'Banda', videos }, '@bandaofficial': { nome: 'Banda', videos: [faixa('x', 'Estrada (Ao Vivo)'), faixa('y', 'Banda - Saudade'), faixa('z', 'Janela')] } }, faixa('a', 'Banda - A', 'Banda - Topic'));
+  await topic.dj.eventoPlayer({ tipo: 'fim', uid: 'u' });
+  assert.deepEqual(topic.ids(), ['x', 'y', 'z']);
+  assert.deepEqual(topic.buscas, []);
+
+  // Canal de coletânea não é o do artista, e quem não curtiu não recebe mais do mesmo.
+  const fas = montar({ UC1: { nome: 'Top Hits', videos } }, faixa('a', 'Banda - A', 'Top Hits'));
+  await fas.dj.eventoPlayer({ tipo: 'fim', uid: 'u' });
+  assert.deepEqual(fas.buscas, ['Outra']);
+  const ruim = montar({ UC1: { nome: 'Banda', videos } });
+  await ruim.dj.pedir('não curti');
+  assert.deepEqual(ruim.buscas, ['Outra']);
+});

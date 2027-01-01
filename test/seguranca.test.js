@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +29,7 @@ test('o servidor recusa outros sites e envia cabeçalhos de proteção', async (
   assert.equal((await pedir('/', { origin: 'https://evil.com' })).statusCode, 403);
   assert.equal((await pedir('/../.env')).statusCode, 404);
   assert.equal((await pedir('/api/pedido', { 'content-type': 'text/plain' }, 'POST')).statusCode, 415);
+  assert.equal((await pedir('/api/fila', { 'content-type': 'application/json', origin: 'https://evil.com' }, 'POST')).statusCode, 403);
   for (const site of ['cross-site', 'same-site']) assert.equal((await pedir('/api/eventos', { 'sec-fetch-site': site })).statusCode, 403);
 });
 
@@ -46,4 +48,19 @@ test('dados gravados só podem ser lidos pelo dono', { skip: process.platform ==
   gravarJson(arquivo, {});
   assert.equal(statSync(arquivo).mode & 0o777, 0o600);
   assert.equal(statSync(join(pasta, 'dados')).mode & 0o777, 0o700);
+});
+
+test('texto comprido ou repetido não trava o DJ', () => {
+  const textos = ['k', 'ha', 'rs', 'oi ', 'valeu ', 'ok,', 'mais ', 'essa ', 'toca ', 'curti muito ', 'quem canta ', 'por 1 ', '&list', 'youtube.com/watch?a&', 'por artista ', 'aleatorio ']
+    .flatMap((p) => ['', 'toca ', 'isso '].map((inicio) => `${(inicio + p.repeat(500)).slice(0, 490)} zz 9`));
+  // Em outro processo: uma regex travada não deixaria nem o limite de tempo do teste agir.
+  const codigo = `import(${JSON.stringify(new URL('../src/interpretar.js', import.meta.url).href)}).then(({ interpretarPorRegras }) => ${JSON.stringify(textos)}.forEach((t) => interpretarPorRegras(t)))`;
+  execFileSync(process.execPath, ['-e', codigo], { timeout: 20_000 });
+});
+
+test('admins do grupo não leem os pedidos nem o gosto do dono', async () => {
+  const dj = new Dj({ youtube: {}, interpretar });
+  dj.memoria.registrarFalha('pedido privado', 'não entendi');
+  for (const t of ['/falhas', '/aprendido']) assert.match((await dj.pedirComPrevia(t, { controle: false })).texto, /Só o dono/);
+  assert.match((await dj.pedirComPrevia('/falhas')).texto, /pedido privado/);
 });
