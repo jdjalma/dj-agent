@@ -19,6 +19,8 @@ export const ehGenero = (t) => ESTILOS.includes(t);
 
 /** "pagode romantico" não é eletrônico; "melodic techno" e nomes de artista seguem como sets de DJ. */
 export const ehOutroEstilo = (t) => OUTROS.some((e) => contem(t, e)) && !ELETRONICOS.some((e) => contem(t, e));
+/** Na eletrônica o natural é o set mixado; no resto, a música. */
+export const formatoNatural = (t) => (ELETRONICOS.some((e) => contem(t ?? '', e)) ? 'set' : 'faixas');
 const contem = (t, e) => ` ${t} `.includes(` ${e} `);
 
 // Os degraus por onde o DJ sobe ou desce a energia na eletrônica.

@@ -36,7 +36,7 @@ test('parecido com: toca outros artistas, não os citados', async () => {
   const { dj, buscas } = montar(PARECIDOS);
   const resposta = await dj.pedir('pule para a proxima que seja parecido com day din e captain hook');
   assert.deepEqual(buscas, ['Fabio Fusco', 'Ritmo', 'Flegma']);
-  assert.deepEqual(tocando(dj), ['Fabio Fusco-1', 'Ritmo-1', 'Flegma-1']);
+  assert.deepEqual(tocando(dj).slice(0, 3), ['Fabio Fusco-1', 'Ritmo-1', 'Flegma-1']);
   assert.match(resposta, /Parecidos com day din e captain hook: Fabio Fusco, Ritmo, Flegma/);
 });
 

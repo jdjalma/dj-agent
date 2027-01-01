@@ -1,4 +1,4 @@
-import { ehOutroEstilo } from './estilos.js';
+import { ehOutroEstilo, formatoNatural } from './estilos.js';
 import { estiloDoVideo } from './interpretar.js';
 
 const API = 'https://www.googleapis.com/youtube/v3';
@@ -86,6 +86,8 @@ export function criarYoutube({ chave, regiao = 'BR', fetchImpl = fetch }) {
       const { items = [] } = await chamar('search', {
         part: 'id', type: 'video', videoEmbeddable: 'true', regionCode: regiao,
         ...FILTROS[modo],
+        // O filtro "medium" só traz de 4 a 20 min: bom para eletrônica, mas esconde a maioria das músicas de 3 min.
+        ...(modo === 'faixas' && formatoNatural(busca) === 'faixas' && { videoDuration: 'any' }),
         // Rock, pagode etc. não têm "dj set": o equivalente são as coletâneas.
         q: modo !== 'set' ? busca : ehOutroEstilo(busca) ? `${busca} as melhores mix` : `${busca} dj set`,
       });

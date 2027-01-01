@@ -202,7 +202,32 @@ const SEGUNDA_LEVA = [['toca um sertanejo',T('sertanejo')],
   ['alguém quer pizza?',C('desconhecida')],
   ['vou ali e já volto',C('desconhecida')]];
 
-for (const [grupo, frases] of Object.entries({ ...GRUPOS, 'Segunda leva': SEGUNDA_LEVA })) {
+const L = (busca, x = {}) => T(busca, { modo: 'faixa', letra: true, ...x });
+const LETRAS = [
+  ['já senti saudade já fiz muita coisa errada', L('ja senti saudade ja fiz muita coisa errada', { quando: 'previa' })],
+  ['toca já senti saudade já fiz muita coisa errada', L('ja senti saudade ja fiz muita coisa errada')],
+  ['/tocar já senti saudade já fiz muita coisa errada', L('ja senti saudade ja fiz muita coisa errada')],
+  ['toca a música já senti saudade já fiz muita coisa errada', L('ja senti saudade ja fiz muita coisa errada')],
+  ['toca aquela que fala não sei por que você se foi', L('nao sei por que voce se foi')],
+  ['qual a música que diz moro num país tropical?', L('moro num pais tropical', { quando: 'previa' })],
+  ['aquela assim: quantas saudades eu senti', L('quantas saudades eu senti')],
+  ['não sei por que você se foi quantas saudades eu senti', L('nao sei por que voce se foi quantas saudades eu senti', { quando: 'previa' })],
+  ['quem canta quando o sol bater na janela do teu quarto', L('quando o sol bater na janela do teu quarto', { quando: 'previa' })],
+  ['toca agora eu sei que vou te amar', L('eu sei que vou te amar', { quando: 'agora' })],
+  ['depois toca eu sei que vou te amar', L('eu sei que vou te amar', { quando: 'seguida' })],
+  ['toca hello from the other side i must have called', L('hello from the other side i must have called')],
+  // Parecem, mas não são letra:
+  ['toca já techno', { acao: 'tocar', quando: 'agora', letra: undefined }],
+  ['toca Dimitri Vegas e Like Mike', { acao: 'tocar', letra: undefined }],
+  ['toca Boris Brejcha por 2 horas seguidas', { acao: 'tocar', letra: undefined }],
+  ['toca algo pra eu relaxar depois do trabalho', { acao: 'tocar', letra: undefined }],
+  ['toca uma música que fala de amor', { letra: undefined }],
+  ['vou ali e já volto', C('desconhecida')],
+  ['não quero mais ouvir isso que você colocou', { letra: undefined }],
+  ['toca as melhores do Tim Maia que você conhece', { letra: undefined }],
+];
+
+for (const [grupo, frases] of Object.entries({ ...GRUPOS, 'Trechos de letra': LETRAS, 'Segunda leva': SEGUNDA_LEVA })) {
   test(`frases: ${grupo}`, () => {
     const erros = frases.flatMap(([frase, esperado]) => {
       const obtido = interpretarPorRegras(frase);

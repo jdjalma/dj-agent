@@ -115,3 +115,23 @@ test('erro de transmissão retoma do mesmo ponto antes de desistir', async () =>
   assert.notEqual(dj.estado.atual?.videoId, 'x0');
   assert.equal(avisos.length, 1);
 });
+
+test('trecho de letra com nada tocando também mostra antes', async () => {
+  const { dj, diz } = montar();
+  const { sugestao } = await diz('toca já senti saudade já fiz muita coisa errada');
+  assert.ok(sugestao);
+  assert.equal(dj.estado.atual, null);
+  await dj.escolherSugestao(sugestao.id, 'agora');
+  assert.ok(dj.estado.atual);
+  await diz('toca agora eu sei que vou te amar');
+  assert.match(dj.estado.atual.videoId, /^eu sei/);
+});
+
+test('trecho de letra: mostra a original antes do karaokê, sem trocar o som', async () => {
+  const { dj, diz } = montar();
+  await diz('toca techno');
+  dj.youtube.buscar = async (b, modo) => { assert.equal(modo, 'faixa'); return [v('k', { titulo: 'Bom Senso Karaoke' }), v('o', { titulo: 'Tim Maia - Bom Senso' })]; };
+  const d = await diz('já senti saudade já fiz muita coisa errada');
+  assert.match(d.texto, /^🎵 Tim Maia - Bom Senso[\s\S]*trecho da letra/);
+  assert.equal(dj.estado.atual.videoId, 'techno0');
+});

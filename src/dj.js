@@ -3,7 +3,7 @@ import { appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { gravarJson, lerJson } from './arquivo.js';
-import { AJUSTES, ajustarEstilo, ehGenero, ehOutroEstilo } from './estilos.js';
+import { AJUSTES, ajustarEstilo, ehGenero, ehOutroEstilo, formatoNatural } from './estilos.js';
 import { estiloDoVideo } from './interpretar.js';
 import { Memoria, separar } from './memoria.js';
 
@@ -14,7 +14,7 @@ const MAX_SUGESTOES = 50;
 const MAX_ANTERIORES = 20;
 const MAX_RETOMADAS = 3;
 const ERRO_TRANSMISSAO = 5; // o YouTube cortou no meio; os outros códigos são de vídeo que não toca
-const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'semefeitos', 'comefeitos']);
+const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
 const OUVIU_S = 300;
 const PULOU_CEDO_S = 180;
 // Cada busca gasta 1% da cota diária do YouTube.
@@ -33,7 +33,9 @@ export const AJUDA = `🎧 É só pedir:
 • toca Boris Brejcha
 • pula para algo parecido com Day Din e Captain Hook
 • toca a música Strobe deadmau5 (só ela)
-• toca músicas do Astrix (várias, sem sets)
+• aquela que fala já senti saudade já fiz muita coisa errada (trecho da letra)
+• toca Tim Maia (músicas), toca set do Alok (set longo)
+• só músicas, só sets (fica valendo), formato livre
 • músicas parecidas com a música Strobe
 • adiciona deep house
 • ou mande um link do YouTube
@@ -105,13 +107,15 @@ export function intercalar(listas) {
 /** As respostas vão para o Telegram: erros internos podem conter caminhos do PC, então só aparecem no terminal. */
 const mensagemPublica = (e) => (e.constructor === Error && !e.code ? e.message : 'Algo deu errado. Tente de novo.');
 
+const VERSAO = /\b(?:karaok[eê]|instrumental|playback|remix|mtg|cover|aula|como tocar|cifra|react|reaction)\b/i;
+
 export class Dj extends EventEmitter {
   #cadeia = Promise.resolve();
 
   constructor({ youtube, interpretar, arquivo, similares = null, memoria = new Memoria() }) {
     super();
     Object.assign(this, { youtube, interpretar, arquivo, similares, memoria });
-    this.estado = { atual: null, fila: [], tocando: false, volume: 70, posicao: 0, radio: null, historico: [], anteriores: [] };
+    this.estado = { atual: null, fila: [], tocando: false, volume: 70, posicao: 0, radio: null, historico: [], anteriores: [], formato: null };
     this.ultimoPedido = null;
     this.retomada = { videoId: null, vezes: 0, posicao: 0 };
     this.sugestoes = new Map();
@@ -119,7 +123,13 @@ export class Dj extends EventEmitter {
     this.playerConectado = false;
     if (arquivo) {
       // Volta pausado: reiniciar o programa não deve ligar o som sozinho.
-      Object.assign(this.estado, lerJson(arquivo), { tocando: false });
+      const salvo = lerJson(arquivo);
+      // Antes, tudo virava set: o que ficou programado assim é refeito no formato certo.
+      if (!('formato' in salvo) && salvo.radio?.modo === 'set' && formatoNatural(salvo.radio.busca) === 'faixas') {
+        salvo.radio.modo = 'faixas';
+        salvo.fila = (salvo.fila ?? []).filter((v) => v.manual);
+      }
+      Object.assign(this.estado, salvo, { tocando: false });
     }
   }
 
@@ -218,6 +228,16 @@ export class Dj extends EventEmitter {
         this.#mudou();
         return `⏮ ${this.#descrever(e.atual)}${this.#avisoPlayer()}`;
       }
+      case 'sofaixas':
+      case 'sosets':
+      case 'formatolivre': {
+        e.formato = { sofaixas: 'faixas', sosets: 'set' }[p.acao] ?? null;
+        this.#aplicarFormato();
+        this.#mudou();
+        if (!e.formato) return '🎚 Formato livre: sets na eletrônica, músicas no resto.';
+        const trocar = e.atual && (e.atual.segundos > DURACAO_MAX_FAIXA_S) === (e.formato === 'faixas');
+        return `${e.formato === 'faixas' ? '🎵 Combinado: só músicas daqui pra frente.' : '🎚 Combinado: só sets daqui pra frente.'}${trocar ? ' Mande "pular" para trocar já.' : ''}`;
+      }
       case 'semefeitos':
       case 'comefeitos':
         e.semEfeitos = p.acao === 'semefeitos'; this.#mudou();
@@ -256,7 +276,7 @@ export class Dj extends EventEmitter {
   async #buscarMesmoEstilo(v, modo) {
     const termos = [v.estilo ?? estiloDoVideo(v), v.origem, v.canal].filter(Boolean);
     for (const termo of new Set(termos)) {
-      const videos = (await this.youtube.buscar(termo, modo)).filter((x) => x.videoId !== v.videoId && this.#inedito(x));
+      const videos = (await this.#procurar(termo, modo)).filter((x) => x.videoId !== v.videoId && this.#inedito(x));
       if (videos.length) return { videos: videos.map((x) => ({ ...x, origem: termo })), nota: `\n🔎 No mesmo estilo: ${termo}`, radio: { busca: termo, modo } };
     }
     return null;
@@ -265,13 +285,14 @@ export class Dj extends EventEmitter {
   /** Pular leva a algo parecido com o que toca. Se a fila já é disso, só avança (sem gastar busca). */
   async #pularParaParecido() {
     const e = this.estado;
+    this.#aplicarFormato();
     const atual = e.atual;
     const proximo = e.fila[0];
     const mesmoArtista = proximo && atual.origem && !ehGenero(atual.origem) && citaArtista(atual, atual.origem) && citaArtista(proximo, atual.origem);
     const filaServe = proximo ? proximo.manual || proximo.parecidoDe || mesmoArtista : e.radio?.artistas;
     let nota = '';
     if (!filaServe) {
-      const modo = atual.segundos <= DURACAO_MAX_FAIXA_S ? 'faixas' : 'set';
+      const modo = this.#formatoDepoisDe(atual);
       const artista = await this.#descobrirArtista(atual);
       let achado = null;
       try {
@@ -295,8 +316,28 @@ export class Dj extends EventEmitter {
   }
 
   /** Devolve { videos, nota? }. Cada vídeo leva a origem (artista ou estilo) para o aprendizado. */
+  /** Busca e marca cada vídeo com o formato pedido, para o "próximo" continuar nele. */
+  async #procurar(termo, modo) {
+    return (await this.youtube.buscar(termo, modo)).map((v) => ({ ...v, formato: modo === 'set' ? 'set' : 'faixas' }));
+  }
+
+  /** Com formato fixado, sai da fila o que o DJ escolheu no outro; o que a pessoa pôs fica. */
+  #aplicarFormato() {
+    const e = this.estado;
+    if (!e.formato || e.comDuracao) return;
+    e.fila = e.fila.filter((v) => v.manual || v.formato === e.formato);
+    if (e.radio) e.radio = { ...e.radio, modo: e.formato };
+  }
+
+  /** Formato do que vem depois: o que você fixou, o que pediu ou o natural do estilo. */
+  #formatoDepoisDe(v) {
+    if (this.estado.formato) return this.estado.formato;
+    if (v.formato) return v.formato;
+    return v.segundos > DURACAO_MAX_FAIXA_S ? formatoNatural(`${v.origem ?? ''} ${v.estilo ?? ''}`.toLowerCase()) : 'faixas';
+  }
+
   async #buscar({ busca, artistas, modo = 'set' }) {
-    const por = async (termo) => (await this.youtube.buscar(termo, modo))
+    const por = async (termo) => (await this.#procurar(termo, modo))
       .filter((v) => !this.memoria.videoRejeitado(v.videoId)).map((v) => ({ ...v, origem: termo }));
     if (!artistas) {
       const videos = await por(busca);
@@ -333,7 +374,7 @@ export class Dj extends EventEmitter {
     for (const nome of this.memoria.ordenarCandidatos(listas, citados).slice(0, MAX_BUSCAS_PARECIDOS)) {
       try {
         // A busca do YouTube é aproximada: só vale vídeo que cita mesmo o artista.
-        const videos = (await this.youtube.buscar(nome, modo))
+        const videos = (await this.#procurar(nome, modo))
           .filter((v) => citaArtista(v, nome) && this.#inedito(v));
         if (videos.length) achados.push({ nome, videos: videos.map((v) => ({ ...v, origem: nome, parecidoDe: citados })) });
       } catch (erro) {
@@ -362,10 +403,11 @@ export class Dj extends EventEmitter {
   /** Descobre o que atende ao pedido, sem mexer no que toca: { p, candidatos, nota } ou { erro }. */
   async #preparar(p, texto) {
     const e = this.estado;
+    if (e.formato && p.modo !== 'faixa' && !p.formatoDito && !p.modoFixo) p = { ...p, modo: e.formato };
     if (p.parecidoAtual) {
       const origem = e.atual && (await this.#descobrirArtista(e.atual) ?? e.atual.origem);
       if (!origem) return { erro: 'Não sei de que artista é esse. Diga assim: parecido com Day Din.' };
-      const modo = p.modoFixo ? p.modo : e.atual.segundos <= DURACAO_MAX_FAIXA_S ? 'faixas' : 'set';
+      const modo = p.modoFixo ? p.modo : this.#formatoDepoisDe(e.atual);
       p = { ...p, modo, busca: origem, ...(!ehGenero(origem) && { artistas: [origem] }) };
     }
     let aviso = '';
@@ -379,7 +421,7 @@ export class Dj extends EventEmitter {
       // O pedido anterior ("pagode romantico") diz mais do que as etiquetas do vídeo.
       const base = v && ([v.origem].find((o) => o && (ehGenero(o) || ehOutroEstilo(o))) ?? v.estilo ?? estiloDoVideo(v));
       const alvo = ajustarEstilo(base, p.ajuste);
-      const modo = v && v.segundos <= DURACAO_MAX_FAIXA_S ? 'faixas' : 'set';
+      const modo = v ? this.#formatoDepoisDe(v) : formatoNatural(alvo);
       aviso = `\n🎚 ${AJUSTES[p.ajuste].nome[0].toUpperCase()}${AJUSTES[p.ajuste].nome.slice(1)}: ${base && base !== alvo ? `de ${base} para ` : ''}${alvo}`;
       p = { ...p, modo, busca: alvo };
     }
@@ -402,11 +444,12 @@ export class Dj extends EventEmitter {
     }
     const achado = await this.#buscar(p);
     const { videos } = achado;
-    const nota = `${aviso}${achado.nota ?? ''}`;
+    const nota = `${aviso}${p.letra ? '\n🔎 Encontrei pelo trecho da letra.' : ''}${achado.nota ?? ''}`;
     if (!videos.length) {
       this.memoria.registrarFalha(texto, 'não achei');
       return { erro: `Não achei nada para "${p.busca}". Tente outro estilo.` };
     }
+    if (p.letra) videos.sort((a, b) => VERSAO.test(a.titulo) - VERSAO.test(b.titulo)); // a original primeiro
     if (p.modo === 'faixa') return { p, candidatos: videos, nota };
     const naFila = e.atual ? [e.atual, ...e.fila].map((v) => v.videoId) : [];
     const jaTocados = new Set([...e.historico, ...naFila]);
@@ -470,6 +513,8 @@ export class Dj extends EventEmitter {
   async #processar(p, texto, controle) {
     if (!controle && SO_DONO.has(p.acao)) return { texto: '🔒 Só o dono do DJ pode fazer isso.' };
     if (p.acao === 'desconhecida') return this.#tirarDuvida(p, texto);
+    // O mesmo trecho pode estar em mais de uma música: mostra antes de tocar.
+    if (p.letra && !p.quando) p = { ...p, quando: 'previa' };
     const imediato = !this.estado.atual || p.quando === 'seguida' || (p.quando === 'agora' && controle);
     if (p.acao !== 'tocar' || (imediato && p.quando !== 'previa')) {
       return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto)) };
@@ -613,10 +658,10 @@ export class Dj extends EventEmitter {
   /** O DJ não deixa a pista em silêncio: parecidos, depois o mesmo estilo e, sem busca, algo que já tocou. */
   async #garantirProxima() {
     const e = this.estado;
-    const modo = e.atual.segundos <= DURACAO_MAX_FAIXA_S ? 'faixas' : 'set';
+    const modo = this.#formatoDepoisDe(e.atual);
     try {
       const achado = await this.#acharSemelhantes(e.atual, modo)
-        ?? { videos: (await this.youtube.buscar(ESTILO_PADRAO, modo)).filter((v) => v.videoId !== e.atual.videoId), radio: { busca: ESTILO_PADRAO, modo } };
+        ?? { videos: (await this.#procurar(ESTILO_PADRAO, modo)).filter((v) => v.videoId !== e.atual.videoId), radio: { busca: ESTILO_PADRAO, modo } };
       e.fila = achado.videos.slice(0, QUANTIDADE[modo]).map((v) => ({ ...v, uid: randomUUID() }));
       if (e.fila.length) e.radio = achado.radio;
     } catch (erro) {

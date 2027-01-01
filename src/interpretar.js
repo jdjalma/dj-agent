@@ -1,6 +1,6 @@
 // Transforma texto livre em uma ação: { acao, busca?, minutos?, modo?, valor?, videoId?, quando? }
 import { distancia, entenderComando, limparCortesia, palpiteComando } from './comandos.js';
-import { ajustarEstilo, ehGenero, ESTILOS } from './estilos.js';
+import { ajustarEstilo, ehGenero, ESTILOS, formatoNatural } from './estilos.js';
 
 // quando: 'agora' (interrompe), 'seguida' (logo após a atual) ou 'previa' (só mostra).
 
@@ -123,6 +123,36 @@ function pedidoRelativo(texto) {
 const semPalpite = { acao: 'desconhecida' };
 const CONECTA = '(?:parecid[oa]s? (?:com|a)|similar(?:es)? (?:a|ao|com)|semelhantes? (?:a|ao)|(?:n?o |do )?(?:mesmo )?estilo(?: (?:de|do|da))?|n?a (?:linha|pegada|vibe|onda|levada) (?:de|do|da)|que nem|igual(?: a| ao)?|tipo)';
 
+// "aquela que fala X", "qual a música que diz X", "aquela assim: X".
+const PEDE_TRECHO = /^(?:(?:tocar?|toque|coloca|bota|poe|quero|adiciona|procura|acha|conhece|sabe|qual(?: e)?|como (?:se )?chama|quem (?:e que )?canta)\s+)*(?:(?:a|o|uma|aquel[ae]|essa|esta)\s+)?(?:(?:musica|som|parte|trecho)\s+)?(?:que (?:fala|diz|canta|comeca)|assim|(?:d|c)?o(?:m o)? trecho|(?:da|com a) letra)(?:\s+(?:assim|isso|com|que))*\s*[:,]?\s+(.+)$/;
+const QUEM_CANTA = /^(?:quem (?:e que )?canta|de quem e)\s+(?:a )?(?:musica )?(.+)$/;
+const COM_VERBO = /^(tocar?|toque|coloca|bota|poe|quero|adiciona)\s+(?:(?:a |aquela )?musica\s+)?(.+)$/;
+// Palavras de frase cantada, que quase não aparecem em nomes de artista ou de estilo.
+const DE_FRASE = /\b(?:eu|voce|tu|ele|ela|nos|me|te|se|meus?|minhas?|teus?|tuas?|seus?|suas?|que|nao|ja|quando|mas|foi|vou|vai|sou|por|porque|i|im|you|my|your|we|dont)\b/;
+const NAO_E_LETRA = /\b(?:sets?|mix|live|ao vivo|show|musicas?|faixas?|som|volume|fila|melhor(?:es)?|sucessos|classicos|anos \d+|toca|toque|pula)\b/;
+
+/** Reconhece um trecho de letra. A busca do YouTube encontra a música pelo que é cantado. */
+function trechoDeLetra(texto, agora) {
+  const achou = (busca, quando) => ({ acao: /^adicion/.test(texto) ? 'adicionar' : 'tocar', modo: 'faixa', busca: busca.replace(/["“”]/g, '').trim(), letra: true, ...(quando && { quando }) });
+  const palavras = (t) => t.split(' ').length;
+  const pergunta = /^(?:qual|quem|como|de quem|conhece|sabe)\b/.test(texto);
+  const pedido = texto.match(PEDE_TRECHO)?.[1];
+  // "que fala de amor" é um assunto, e não um trecho.
+  if (pedido && palavras(pedido) >= 2 && !/^(?:de|do|da|sobre)\b/.test(pedido)) return achou(pedido, pergunta && 'previa');
+  const cantada = texto.match(QUEM_CANTA)?.[1];
+  if (cantada && palavras(cantada) >= 3) return achou(cantada, 'previa');
+  if (pergunta) return null;
+
+  const comVerbo = texto.match(COM_VERBO);
+  const trecho = comVerbo?.[2] ?? texto;
+  if (palavras(trecho) < (comVerbo ? 5 : 6) || !DE_FRASE.test(trecho) || NAO_E_LETRA.test(trecho) || PEDE_CLIMA.test(trecho)
+    || new RegExp(CONECTA).test(trecho) || ESTILOS.some((g) => ` ${trecho} `.includes(` ${g} `)) || extrairDuracao(trecho, agora).minutos
+    || /^agora\b|\b(?:agora|depois|em seguida|a seguir)$|^(?:uma?|algo|qualquer) que\b/.test(trecho) || pedidoRelativo(texto)) return null;
+  if (comVerbo) return achou(trecho);
+  // Sem "toca", pode ser só conversa: mostra o que achou, mas não troca o som.
+  return /^(?:isso|aqui|ta|cansei|chega|tira|nao (?:quero|gost|precis|era|foi|e))\b/.test(texto) ? null : achou(trecho, 'previa');
+}
+
 /** opcoes.agora: relógio, para "até meia-noite". */
 export function interpretarPorRegras(original, { agora = new Date() } = {}) {
   const de = (t) => interpretarPorRegras(t, { agora });
@@ -143,6 +173,8 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
   const texto = limparCortesia(inteiro);
   const limpo = entenderComando(texto);
   if (limpo) return limpo;
+  const letra = trechoDeLetra(texto, agora);
+  if (letra) return letra;
   if (/^nao\b/.test(texto)) return semPalpite;
 
   const [momento, quando] = MOMENTOS.map(([re, qd]) => [texto.match(re), qd]).find(([m]) => m) ?? [];
@@ -173,7 +205,7 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
     return { acao, modo: 'set', busca: PADRAO, surpresa: true };
   }
   const relativo = pedidoRelativo(texto);
-  if (relativo) return { acao, modo: 'set', ...relativo };
+  if (relativo) return { acao, modo: formatoNatural(relativo.busca), ...relativo };
 
   // Retomar o que está pausado, e não procurar uma música chamada "novamente".
   const oSom = '(?: (?:a |o |essa |esta |esse |este |mesma |a mesma )?(?:musica|som|set|faixa|pausad[ao]|musica pausada|que (?:estava|tava)(?: tocando| pausad[ao])?))?';
@@ -211,7 +243,10 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
   // Conferido antes de tirar "músicas": "músicas pra festa" é clima, "a música Festa" não.
   const pedeClima = PEDE_CLIMA.test(resto);
   resto = resto.replace(plural, '').replace(umaParecida, '').replace(umaDo, '').trim();
-  const modo = avulsas ? 'faixas' : 'set';
+  // Disse "set", "músicas" ou um tempo? Vale isso. Senão, depende do estilo.
+  const pediuSet = /\b(?:sets?|mix|mixtape|coletanea|live set)\b/.test(texto);
+  const dito = avulsas || pediuSet ? { formatoDito: true } : {};
+  const modoPara = (busca) => (avulsas ? 'faixas' : pediuSet || minutos ? 'set' : formatoNatural(busca));
 
   const parecido = resto.match(new RegExp(`(?:^|\\s)${CONECTA}\\s+(.+)$`));
   if (parecido && /^(?:(?:um|uma|uns|algo|alguma coisa|outr[ao]|som|set|musica|bem|mais) ?)*$/.test(resto.slice(0, parecido.index))) {
@@ -220,8 +255,8 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
     const artistas = parecido[1].split(/\s*,\s*(?:e |ou )?|\s+(?:e|ou)\s+/)
       .map((a) => corrigirEstilo(a.replace(/^(?:o|a|os|as|do|da|de|com) /, '').trim())).filter(Boolean).slice(0, 3);
     if (artistas.some((a) => /^(?:ess[ae]|est[ae]|isto|isso)\b/.test(a))) return semPalpite;
-    if (artistas.length && artistas.every(ehGenero)) return { acao, modo, busca: artistas.join(' '), ...comum };
-    if (artistas.length) return { acao, modo, busca: artistas.join(' e '), artistas, ...comum };
+    if (artistas.length && artistas.every(ehGenero)) return { acao, modo: modoPara(artistas.join(' ')), busca: artistas.join(' '), ...dito, ...comum };
+    if (artistas.length) return { acao, modo: modoPara(), busca: artistas.join(' e '), artistas, ...dito, ...comum };
   }
 
   const genero = ESTILOS.filter((g) => new RegExp(`\\b${g}\\b`).test(resto)).sort((a, b) => b.length - a.length)[0];
@@ -244,11 +279,12 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
   const reconhecido = genero || clima || minutos || avulsas || ESTILOS.includes(resto);
   if (!temVerbo && !reconhecido) return naoEntendi(texto, resto);
   // "toca Sequence do Major7": título e artista, sem falar em set.
-  const tituloEArtista = temVerbo && modo === 'set' && !genero && !clima && !minutos
+  const tituloEArtista = temVerbo && !avulsas && !genero && !clima && !minutos
     && /^\S.* d[oa] \S/.test(resto) && !/\b(?:melhor(?:es)?|set|show|live|ao vivo|classicos|sucessos)\b/.test(resto) && !/\b(?:set|mix|som)\b/.test(texto);
   if (tituloEArtista) return { acao, modo: 'faixa', busca: resto };
   // Com clima, o texto em português atrapalha a busca; com gênero ou artista, ajuda.
-  return { acao, modo, busca: clima ? genero ?? clima : resto || PADRAO, ...comum };
+  const busca = clima ? genero ?? clima : resto || PADRAO;
+  return { acao, modo: modoPara(busca), busca, ...dito, ...comum };
 }
 
 /** Sem certeza: deixa pistas para perguntar à pessoa. */
@@ -272,13 +308,13 @@ const ESQUEMA = {
 
 const INSTRUCAO = `Você é um DJ de música eletrônica. Converta o pedido em JSON.
 "busca": termos curtos para achar no YouTube (subgênero, artista ou clima traduzido para um subgênero em inglês), sem duração.
-"modo": "set" para sets longos (padrão), "faixas" se pedir várias músicas avulsas ou "faixa" para uma música específica.
+"modo": "set" para sets longos, "faixas" se pedir várias músicas avulsas ou "faixa" para uma música específica.
 "minutos": duração pedida, ou 0 se não foi dita. "acao": "adicionar" só se pedir para pôr na fila.`;
 
 export function criarInterprete({ ollamaModel, ollamaUrl, fetchImpl = fetch } = {}) {
   return async function interpretar(texto) {
     const regras = interpretarPorRegras(texto);
-    const precisaIa = regras.acao === 'desconhecida' || (regras.modo && !regras.artistas && !regras.musica && !regras.parecidoAtual);
+    const precisaIa = regras.acao === 'desconhecida' || (regras.modo && !regras.letra && !regras.artistas && !regras.musica && !regras.parecidoAtual);
     if (!ollamaModel || !precisaIa) return regras;
     try {
       const r = await fetchImpl(`${ollamaUrl}/api/chat`, {
@@ -296,7 +332,7 @@ export function criarInterprete({ ollamaModel, ollamaUrl, fetchImpl = fetch } = 
       if (d.acao !== 'tocar' && d.acao !== 'adicionar') return { acao: d.acao };
       const busca = String(d.busca ?? '').trim().slice(0, 100) || regras.busca || PADRAO;
       const minutos = regras.minutos ?? limitarMinutos(Number(d.minutos));
-      return { acao: d.acao, modo: ['faixa', 'faixas'].includes(d.modo) ? d.modo : 'set', busca, ...(minutos && { minutos }), ...(regras.quando && { quando: regras.quando }) };
+      return { acao: d.acao, modo: regras.formatoDito ? regras.modo : ['faixa', 'faixas'].includes(d.modo) ? d.modo : minutos ? 'set' : formatoNatural(busca), busca, ...(regras.formatoDito && { formatoDito: true }), ...(minutos && { minutos }), ...(regras.quando && { quando: regras.quando }) };
     } catch (e) {
       console.warn(`[ia] Ollama indisponível, usando regras: ${e.message}`);
       return regras;

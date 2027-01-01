@@ -23,9 +23,11 @@ npm run player    # só para reabrir a janela, se você a fechou
 Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a música Strobe deadmau5`, `adiciona deep house`, um link do YouTube, `/pular`, `/volume 60`, `/parar`.
 
 - Muda o clima a partir do que toca: `mais animado`, `mais calmo`, `mais romântico`, `tá muito parado`.
+- Só lembra da letra? `aquela que fala já senti saudade já fiz muita coisa errada` ou `toca` + o trecho. Ele mostra o que achou antes de tocar.
 - `anterior` volta uma; `não era isso` desfaz o último pedido e registra o engano em `/falhas`.
 - Na dúvida, ele pergunta em vez de tocar.
-- Padrão: sets longos. `toca músicas do Astrix` toca várias faixas avulsas; `toca a música X` toca só ela.
+- Artistas e estilos como pagode, rock e MPB tocam **músicas**; eletrônica, climas e pedidos com tempo tocam **sets**. Para escolher: `músicas de techno`, `set do Alok`. `toca a música X` toca só ela.
+- `só músicas` e `só sets` ficam valendo até você mandar `formato livre`.
 - Com duração, ele baixa o som e para quando os sets escolhidos acabam. Sem duração, continua no mesmo estilo.
 - `pular` leva a algo parecido com o que está tocando. Se você pediu um artista, segue nele. Sem fila, procura artistas parecidos ou outro do mesmo estilo.
 - O som não para: perto do fim, a próxima entra com passagem e efeito. Sem fila, ele escolhe algo parecido.

@@ -10,6 +10,9 @@ const v = (videoId, min) => ({ videoId, titulo: videoId, canal: 'c', segundos: m
 const novoDj = (videos, extra = {}) =>
   new Dj({ youtube: { buscar: async () => videos, porId: async (id) => v(id, 5), ...extra }, interpretar: async (t) => r(t) });
 
+// formatoDito só diz se o formato foi pedido com palavras; é conferido em formato.test.js.
+const semMarca = ({ formatoDito, ...p }) => p;
+
 test('entende pedidos', () => {
   const casos = {
     'toca um melodic techno por 2 horas': { acao: 'tocar', modo: 'set', busca: 'melodic techno', minutos: 120 },
@@ -29,9 +32,9 @@ test('entende pedidos', () => {
     'adiciona deep house': { acao: 'adicionar', modo: 'set', busca: 'deep house' },
     techno: { acao: 'tocar', modo: 'set', busca: 'techno' },
     'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3': { acao: 'tocar', videoId: 'dQw4w9WgXcQ' },
-    'pule para a proxima que seja parecido com day din e captain hook': { quando: 'agora', acao: 'tocar', modo: 'set', busca: 'day din e captain hook', artistas: ['day din', 'captain hook'] },
+    'pule para a proxima que seja parecido com day din e captain hook': { quando: 'agora', acao: 'tocar', modo: 'faixas', busca: 'day din e captain hook', artistas: ['day din', 'captain hook'] },
     'toca algo no estilo do Astrix por 2 horas': { acao: 'tocar', modo: 'set', busca: 'astrix', artistas: ['astrix'], minutos: 120 },
-    'adiciona algo tipo Ace Ventura, Liquid Soul e Vini Vici': { acao: 'adicionar', modo: 'set', busca: 'ace ventura e liquid soul e vini vici', artistas: ['ace ventura', 'liquid soul', 'vini vici'] },
+    'adiciona algo tipo Ace Ventura, Liquid Soul e Vini Vici': { acao: 'adicionar', modo: 'faixas', busca: 'ace ventura e liquid soul e vini vici', artistas: ['ace ventura', 'liquid soul', 'vini vici'] },
     'toca músicas do Astrix': { acao: 'tocar', modo: 'faixas', busca: 'astrix' },
     'toca umas músicas de psytrance por 1 hora': { acao: 'tocar', modo: 'faixas', busca: 'psytrance', minutos: 60 },
     'músicas eletrônicas': { acao: 'tocar', modo: 'faixas', busca: 'melodic techno' },
@@ -56,7 +59,7 @@ test('entende pedidos', () => {
     'o que está tocando?': { acao: 'agora' },
     'qual a previsão do tempo': { acao: 'desconhecida' },
   };
-  for (const [texto, esperado] of Object.entries(casos)) assert.deepEqual(r(texto), esperado, texto);
+  for (const [texto, esperado] of Object.entries(casos)) assert.deepEqual(semMarca(r(texto)), esperado, texto);
 });
 
 test('IA refina o pedido e cai para as regras quando falha', async () => {

@@ -51,6 +51,9 @@ const TABELA = [
   ['naocurtir', q(
     `(?:eu )?(?:nao ?(?:curti|gostei|gosto)|detestei|odiei|odeio|dislike)(?: (?:muito|nada|${ESSA}(?: aqui)?(?: ${COISA})?|de ${ESSA}))*`,
     `(?:que|${ESSA})(?: ${COISA})?(?: (?:e|ta|esta))?(?: (?:muito|mto|mt))? ?${RUIM}(?: demais)?`, `tira (?:isso|${ESSA})(?: ${COISA})?(?: dai)?`, `nao (?:toca|toque)(?: mais)? (?:isso|${ESSA})(?: ${COISA})?`, 'que (?:horror|nojo|saco)', 'credo')],
+  ['sofaixas', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:as )?(?:musicas|faixas)(?: (?:avulsas|normais))?(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?', '(?:sem|chega de|nao quero(?: mais)?|para (?:com|de tocar)(?: os)?|nao toca(?: mais)?) sets?')],
+  ['sosets', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:os )?sets(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?')],
+  ['formatolivre', q('(?:toca |pode tocar )?(?:musicas e sets|sets e musicas)', 'formato (?:livre|automatico|normal)')],
   ['semefeitos', q('(?:toca |coloca |deixa )?sem (?:os )?efeitos?', '(?:tira|desliga|para com|remove) (?:o|os|esse|esses)? ?efeitos?')],
   ['comefeitos', q('(?:toca |coloca |deixa )?com (?:os )?efeitos?', '(?:liga|volta|ativa|coloca|poe) (?:o|os|com os)? ?efeitos?')],
   ['aprendido', q('(?:o )?(?:que (?:voce |vc )?)?(?:ja )?aprend(?:ido|eu)')],
