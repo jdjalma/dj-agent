@@ -32,6 +32,83 @@ test('o álbum toca inteiro, na ordem, e pular vai à próxima dele', async () =
   assert.match((await dj.pedirComPrevia('https://www.youtube.com/playlist?list=PLprivada123')).texto, /Não consegui abrir/);
 });
 
+test('reconhece links de artista', () => {
+  const casos = {
+    'https://music.youtube.com/@OzricTentaclesOfficial': '@OzricTentaclesOfficial', 'https://www.youtube.com/@Alok/videos?x=1': '@Alok',
+    'https://music.youtube.com/channel/UCsbWPmIwbmnvM-DykpEfwzA': 'UCsbWPmIwbmnvM-DykpEfwzA', 'https://youtube.com/user/astrix': 'user/astrix',
+    'https://youtube.com/@Jo%C3%A3o': '@João',
+  };
+  for (const [link, canalId] of Object.entries(casos)) assert.deepEqual(r(link), { acao: 'tocar', canalId, embaralhar: true }, link);
+  assert.equal(r('adiciona https://youtube.com/@Alok').acao, 'adicionar');
+  assert.equal(r(`${LINK} aleatório`).embaralhar, true);
+  assert.equal(r('https://youtube.com/playlist?list=PLshuffle').embaralhar, undefined);
+});
+
+test('link de artista toca o canal embaralhado e completa se houver poucas', async () => {
+  const faixas = Array.from({ length: 30 }, (_, i) => v(`f${i}`));
+  const buscas = [];
+  let videos = faixas;
+  const dj = new Dj({ interpretar: async (t) => r(t), youtube: {
+    buscar: async (b) => { buscas.push(b); return [v('b1'), v('b2'), v('f0')]; }, canal: async (c) => (c === '@Banda' ? { nome: 'Banda', videos } : null) } });
+  const ids = () => [dj.estado.atual, ...dj.estado.fila].map((x) => x.videoId);
+  const resposta = await dj.pedir('https://music.youtube.com/@Banda');
+  assert.match(resposta, /Banda: 30 músicas, 2h00, em ordem aleatória/);
+  assert.notDeepEqual(ids(), faixas.map((x) => x.videoId));
+  assert.deepEqual(ids().sort(), faixas.map((x) => x.videoId).sort());
+  assert.deepEqual(buscas, []);
+  videos = faixas.slice(0, 1);
+  await dj.pedir('https://music.youtube.com/@Banda');
+  assert.deepEqual(ids().sort(), ['b1', 'b2', 'f0']);
+  assert.match(await dj.pedir('https://music.youtube.com/@Ninguem'), /Não encontrei esse artista/);
+});
+
+test('canal: só as músicas, com o nome limpo; null se não existe', async () => {
+  const fetchImpl = async (url) => {
+    const u = new URL(url); const q = u.searchParams; const recurso = u.pathname.split('/').at(-1);
+    const ok = (d) => ({ ok: true, json: async () => d });
+    if (recurso === 'channels') return ok(q.get('forHandle') === '@Banda' ? { items: [{ snippet: { title: 'Banda Official' }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] } : {});
+    if (recurso === 'playlistItems') return ok({ items: ['Canção', 'Interview'].map((videoId) => ({ contentDetails: { videoId } })) });
+    return ok({ items: q.get('id').split(',').map((id) => ({ id, snippet: { title: id, channelTitle: 'c', liveBroadcastContent: 'none' }, contentDetails: { duration: 'PT4M' } })) });
+  };
+  const y = criarYoutube({ chave: 'k', fetchImpl });
+  const c = await y.canal('@Banda');
+  assert.equal(c.nome, 'Banda');
+  assert.deepEqual(c.videos.map((x) => x.titulo), ['Canção']);
+  assert.equal(await y.canal('@Nada'), null);
+});
+
+test('aleatório: comando e parte do pedido', () => {
+  for (const t of ['aleatório', '/aleatorio', 'embaralha', 'embaralha a fila', 'toca no aleatório', 'modo aleatório', 'pode embaralhar', 'ativa o shuffle']) assert.deepEqual(r(t), { acao: 'embaralhar' }, t);
+  for (const t of ['toca músicas do Astrix no aleatório', 'toca músicas do Astrix em ordem aleatória', 'aleatório músicas do Astrix', 'embaralha as músicas do Astrix']) {
+    const { acao, busca, modo, embaralhar } = r(t);
+    assert.deepEqual({ acao, busca, modo, embaralhar }, { acao: 'tocar', busca: 'astrix', modo: 'faixas', embaralhar: true }, t);
+  }
+  assert.equal(r('toca agora músicas do Astrix aleatório').quando, 'agora');
+  assert.equal(r('toca uma música aleatória').surpresa, true);
+  assert.equal(r('toca a música Aleatório').busca, 'aleatorio');
+});
+
+test('embaralhar a fila não mexe no som, mantém os pedidos na frente e pode ser desfeito', async () => {
+  const faixas = Array.from({ length: 30 }, (_, i) => v(`f${i}`));
+  const dj = new Dj({ interpretar: async (t) => r(t), youtube: { buscar: async (b) => [v(`${b}1`), v(`${b}2`), v(`${b}3`)], playlist: async () => ({ titulo: 'D', videos: faixas, total: 30 }) } });
+  const ids = () => dj.estado.fila.map((x) => x.videoId);
+  await dj.pedirComPrevia('toca rock');
+  await dj.pedirComPrevia(`depois ${LINK}`);
+  const antes = ids();
+  const { uid } = dj.estado.atual;
+  assert.match((await dj.pedirComPrevia('aleatório', { controle: false })).texto, /Só o dono/);
+  assert.match((await dj.pedirComPrevia('aleatório')).texto, /Fila embaralhada/);
+  assert.notDeepEqual(ids(), antes);
+  assert.deepEqual(ids().toSorted(), antes.toSorted());
+  assert.deepEqual(ids().slice(30).toSorted(), ['rock2', 'rock3']);
+  assert.equal(dj.estado.atual.uid, uid);
+  // A próxima já tocou: desfazer não a repete.
+  await dj.eventoPlayer({ tipo: 'fim', uid });
+  const tocou = dj.estado.atual.videoId;
+  await dj.pedirComPrevia('não era isso');
+  assert.deepEqual(ids(), antes.filter((id) => id !== tocou));
+});
+
 test('lê todas as páginas da playlist e trata a que não existe', async () => {
   const chamadas = [];
   const fetchImpl = async (url) => {

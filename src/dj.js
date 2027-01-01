@@ -15,7 +15,7 @@ const MAX_LISTADOS = 10;
 const MAX_ANTERIORES = 20;
 const MAX_RETOMADAS = 3;
 const ERRO_TRANSMISSAO = 5; // o YouTube cortou no meio; os outros códigos são de vídeo que não toca
-const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
+const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'embaralhar', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
 const OUVIU_S = 300;
 const PULOU_CEDO_S = 180;
 // Cada busca gasta 1% da cota diária do YouTube.
@@ -27,6 +27,7 @@ const QUANTIDADE_PARECIDOS = { set: 6, faixas: 15 };
 const CANDIDATOS_PARECIDOS = 12;
 const QUANTIDADE_ADICIONAR = { set: 1, faixas: 5 };
 const DURACAO_MAX_FAIXA_S = 900;
+const MIN_DO_CANAL = 3; // com menos que isso, completa com uma busca pelo nome
 
 const citaArtista = (v, nome) => ` ${separar(`${v.titulo} ${v.canal}`)} `.includes(` ${separar(nome)} `);
 
@@ -42,7 +43,8 @@ export const AJUDA = `🎧 É só pedir:
 • só músicas, só sets (fica valendo), formato livre
 • músicas parecidas com a música Strobe
 • adiciona deep house
-• ou mande um link do YouTube ou YouTube Music (música, álbum ou playlist)
+• ou mande um link do YouTube ou YouTube Music (música, álbum, playlist ou artista)
+• aleatório (embaralha a fila), toca músicas do Astrix no aleatório
 
 Se algo já toca, mostro a sugestão para você ouvir antes. Para ir direto:
 • toca agora techno
@@ -53,7 +55,7 @@ Me ensine: /curti, /naocurti, "mais disso". Veja em /aprendido, apague com /esqu
 
 Entendi errado? Mande "não era isso" que eu volto.
 
-Comandos: /agora /fila /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
+Comandos: /agora /fila /aleatorio /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
 
 export function formatarTempo(seg) {
   const h = Math.floor(seg / 3600);
@@ -106,6 +108,15 @@ export function intercalar(listas) {
     for (const l of listas) if (l[i] && !vistos.has(l[i].videoId)) vistos.set(l[i].videoId, l[i]);
   }
   return [...vistos.values()];
+}
+
+function embaralhar(lista) {
+  const l = [...lista];
+  for (let i = l.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [l[i], l[j]] = [l[j], l[i]];
+  }
+  return l;
 }
 
 /** As respostas vão para o Telegram: erros internos podem conter caminhos do PC, então só aparecem no terminal. */
@@ -202,6 +213,13 @@ export class Dj extends EventEmitter {
         Object.assign(e, { fila: [], comDuracao: false }); this.#mudou();
         return `🧹 Fila limpa: ${quantas === 1 ? 'saiu 1 item' : `saíram ${quantas} itens`}.${e.atual ? ` Continua: ${this.#descrever(e.atual)}\nDepois dela, escolho algo parecido.` : ''}\nFoi sem querer? Mande "não era isso".`;
       }
+      case 'embaralhar': {
+        if (e.fila.length < 2) return `${e.fila.length ? 'Só há um item na fila' : 'A fila está vazia'}: não tenho o que embaralhar. Peça assim: toca músicas do Astrix no aleatório.`;
+        // O que as pessoas pediram continua antes do que o DJ escolheu.
+        const fila = e.fila.map(({ seguida, ...v }) => v);
+        e.fila = [...embaralhar(fila.filter((v) => v.manual)), ...embaralhar(fila.filter((v) => !v.manual))]; this.#mudou();
+        return `🔀 Fila embaralhada. A próxima é: ${this.#descrever(e.fila[0])}`;
+      }
       case 'volume':
         e.volume = Math.min(100, Math.max(0, p.valor ?? e.volume + p.delta)); this.#mudou();
         return `🔊 Volume em ${e.volume}%.`;
@@ -249,7 +267,7 @@ export class Dj extends EventEmitter {
         e.semEfeitos = p.acao === 'semefeitos'; this.#mudou();
         return e.semEfeitos ? '🎚 Sem efeitos: uma música abaixa e a outra entra.' : '🎚 Efeitos ligados nas trocas.';
       case 'errado': return this.#desfazer();
-      case 'linkdesconhecido': return 'Só abro links de vídeos, álbuns e playlists do YouTube ou do YouTube Music. Se for outro site, mande o nome da música.';
+      case 'linkdesconhecido': return 'Só abro links de vídeos, álbuns, playlists e artistas do YouTube ou do YouTube Music. Se for outro site, mande o nome da música.';
       case 'conversa': return '🎧 Tamo junto! É só pedir a próxima.';
       case 'aprendido': return this.memoria.resumo();
       case 'falhas': return this.memoria.falhas();
@@ -456,8 +474,9 @@ export class Dj extends EventEmitter {
       if (!videos.length) return { erro: `Nenhuma música de "${lista.titulo}" pode tocar fora do YouTube.` };
       const fora = lista.total - videos.length;
       const tempo = formatarTempo(videos.reduce((s, v) => s + v.segundos, 0));
-      return { p, candidatos: videos, nota: `\n💿 ${lista.titulo}: ${videos.length} ${videos.length === 1 ? 'música' : 'músicas'}, ${tempo}${fora > 0 ? ` (${fora} ${fora === 1 ? 'ficou' : 'ficaram'} de fora)` : ''}` };
+      return { p, candidatos: p.embaralhar ? embaralhar(videos) : videos, nota: `\n💿 ${lista.titulo}: ${videos.length} ${videos.length === 1 ? 'música' : 'músicas'}, ${tempo}${p.embaralhar ? ', em ordem aleatória' : ''}${fora > 0 ? ` (${fora} ${fora === 1 ? 'ficou' : 'ficaram'} de fora)` : ''}` };
     }
+    if (p.canalId) return this.#prepararCanal(p);
     const achado = await this.#buscar(p);
     const { videos } = achado;
     const nota = `${aviso}${p.letra ? '\n🔎 Encontrei pelo trecho da letra.' : ''}${achado.nota ?? ''}`;
@@ -470,19 +489,43 @@ export class Dj extends EventEmitter {
     const naFila = e.atual ? [e.atual, ...e.fila].map((v) => v.videoId) : [];
     const jaTocados = new Set([...e.historico, ...naFila]);
     const ineditos = videos.filter((v) => !jaTocados.has(v.videoId));
-    const base = ineditos.length ? ineditos : videos;
+    const validos = ineditos.length ? ineditos : videos;
+    const base = p.embaralhar ? embaralhar(validos) : validos;
     // Com duração, os que melhor completam o tempo pedido vêm primeiro.
     const primeiros = p.minutos ? escolher(base, { minutos: p.minutos }) : [];
     return { p, candidatos: [...primeiros, ...base.filter((v) => !primeiros.includes(v))], nota };
+  }
+
+  /** Link de artista: as músicas do canal dele, embaralhadas. */
+  async #prepararCanal(p) {
+    const canal = await this.youtube.canal(p.canalId);
+    if (!canal) return { erro: 'Não encontrei esse artista no YouTube. Confira o link ou mande o nome dele.' };
+    const { nome } = canal;
+    let videos = canal.videos.filter((v) => !this.memoria.videoRejeitado(v.videoId));
+    if (videos.length < MIN_DO_CANAL) {
+      try {
+        const achados = (await this.#buscar({ busca: nome, modo: 'faixas' })).videos;
+        videos = [...videos, ...achados.filter((a) => !videos.some((v) => v.videoId === a.videoId))];
+      } catch (erro) {
+        if (!videos.length) throw erro;
+      }
+    }
+    if (!videos.length) return { erro: `Não achei músicas de "${nome}" que possam tocar fora do YouTube.` };
+    const tempo = formatarTempo(videos.reduce((s, v) => s + v.segundos, 0));
+    return {
+      p, candidatos: embaralhar(videos).map((v) => ({ ...v, origem: nome, formato: 'faixas' })),
+      nota: `\n🔀 ${nome}: ${videos.length} ${videos.length === 1 ? 'música' : 'músicas'}, ${tempo}, em ordem aleatória`,
+    };
   }
 
   /** Põe o plano para tocar: 'agora', em 'seguida' ou no 'fim' da fila. */
   #aplicar({ p, candidatos, nota }, quando, quantidade = 1) {
     const e = this.estado;
     const [primeiro, ...resto] = candidatos;
-    const sozinho = p.videoId || p.playlistId || p.modo === 'faixa' || p.quantidade;
+    const lista = p.playlistId || p.canalId; // toca inteira
+    const sozinho = p.videoId || lista || p.modo === 'faixa' || p.quantidade;
     const agora = quando === 'agora' || !e.atual;
-    let itens = p.playlistId ? candidatos.map((v) => ({ ...v, manual: true })) : p.quantidade ? candidatos.slice(0, p.quantidade) : [primeiro];
+    let itens = lista ? candidatos.map((v) => ({ ...v, manual: true })) : p.quantidade ? candidatos.slice(0, p.quantidade) : [primeiro];
     if (p.minutos && !sozinho) {
       const falta = p.minutos - primeiro.segundos / 60;
       if (falta > p.minutos * 0.1) itens.push(...escolher(resto, { minutos: falta }));
@@ -536,7 +579,7 @@ export class Dj extends EventEmitter {
     if (p.acao === 'fila' || p.acao === 'agora') return { texto: await this.#executar(p, texto) };
     const imediato = !this.estado.atual || p.quando === 'seguida' || (p.quando === 'agora' && controle);
     if (p.acao !== 'tocar' || (imediato && p.quando !== 'previa')) {
-      return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto), p.acao === 'limpar') };
+      return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto), ['limpar', 'embaralhar'].includes(p.acao)) };
     }
     const plano = await this.#preparar(p, texto);
     return plano.erro ? { texto: plano.erro } : this.#sugerir(plano, texto);
@@ -553,11 +596,11 @@ export class Dj extends EventEmitter {
   }
 
   /** Guarda como estava antes do pedido, para "não era isso" poder voltar. */
-  async #lembrando(texto, fazer, limpar = false) {
+  async #lembrando(texto, fazer, soFila = false) {
     const e = this.estado;
     const antes = e.atual && { atual: e.atual, fila: [...e.fila], radio: e.radio, comDuracao: e.comDuracao, posicao: e.posicao, tocando: e.tocando };
     const resposta = await fazer();
-    if (limpar) {
+    if (soFila) {
       const { fila, radio, comDuracao } = antes || {};
       this.ultimoPedido = { texto, filaAntes: fila?.length ? { fila, radio, comDuracao } : null };
       return resposta;
@@ -571,8 +614,11 @@ export class Dj extends EventEmitter {
     this.ultimoPedido = null;
     if (!u) return 'Me conte de outro jeito o que você quer ouvir.';
     if (u.filaAntes) {
-      // O que entrou na fila depois da limpeza continua nela.
-      Object.assign(this.estado, u.filaAntes, { fila: [...u.filaAntes.fila, ...this.estado.fila] });
+      const e = this.estado;
+      const jaFoi = new Set([e.atual, ...e.anteriores].map((v) => v?.uid));
+      const antes = u.filaAntes.fila.filter((v) => !jaFoi.has(v.uid));
+      // O que entrou na fila depois continua nela.
+      Object.assign(e, u.filaAntes, { fila: [...antes, ...e.fila.filter((v) => !antes.some((a) => a.uid === v.uid))] });
       this.#mudou();
       return `↩️ A fila voltou, com ${this.estado.fila.length} ${this.estado.fila.length === 1 ? 'item' : 'itens'}.`;
     }
@@ -650,7 +696,7 @@ export class Dj extends EventEmitter {
     const inicio = Math.floor(Math.min(segundos * 0.25, 900));
     return {
       texto: `🎵 ${titulo} (${formatarTempo(segundos)})\n${canal}${nota}`,
-      sugestao: { id, videoId, inicio, link: `https://youtu.be/${videoId}?t=${inicio}`, temOutra: candidatos.length > 1 && !p.videoId && !p.playlistId },
+      sugestao: { id, videoId, inicio, link: `https://youtu.be/${videoId}?t=${inicio}`, temOutra: candidatos.length > 1 && !p.videoId && !p.playlistId && !p.canalId },
     };
   }
 

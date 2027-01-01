@@ -41,7 +41,7 @@ export function tocavel(v, regiao) {
   );
 }
 
-const NAO_E_MUSICA = /\b(dj ?set|live ?set|full ?set|podcast|interview|entrevista|tutorial|how to|reaction|react|after ?movie|teaser|trailer|preview|megamix|mixtape|documentary|review|karaoke)\b/i;
+const NAO_E_MUSICA = /\b(dj ?set|live ?set|full ?set|podcast|interview|entrevista|tutorial|how to|reaction|react|after ?movie|teaser|trailer|preview|megamix|mixtape|documentary|review|karaoke|tour (?:promo|montage|dates))\b/i;
 
 /** Deixa só o que parece música avulsa, sem a mesma faixa repetida. */
 export function soFaixas(videos) {
@@ -111,6 +111,26 @@ export function criarYoutube({ chave, regiao = 'BR', arquivo, fetchImpl = fetch 
     }));
   }
 
+  /** { ids, total } de uma playlist, ou null se ela não existe ou é privada. */
+  async function lerLista(id) {
+    const ids = [];
+    let total = 0;
+    try {
+      for (let pageToken = ''; pageToken !== undefined && ids.length < MAX_PLAYLIST;) {
+        const d = await chamar('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId: id, ...(pageToken && { pageToken }) });
+        ids.push(...(d.items ?? []).map((i) => i.contentDetails.videoId));
+        total = d.pageInfo?.totalResults ?? ids.length;
+        pageToken = d.nextPageToken;
+      }
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+    return { ids: [...new Set(ids)], total };
+  }
+  const emLotes = async (ids) => (await Promise.all(
+    Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => detalhes(ids.slice(i * 50, i * 50 + 50))))).flat();
+
   return {
     /** Esta busca já está guardada e não gasta cota? */
     temGuardada: (busca, modo = 'set') => Boolean(valido(chaveDe(busca, modo))),
@@ -119,23 +139,20 @@ export function criarYoutube({ chave, regiao = 'BR', arquivo, fetchImpl = fetch 
     },
     /** { titulo, videos, total } na ordem da playlist, ou null se ela não existe ou é privada. */
     async playlist(id) {
-      const ids = [];
-      let total = 0;
-      try {
-        for (let pageToken = ''; pageToken !== undefined && ids.length < MAX_PLAYLIST;) {
-          const d = await chamar('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId: id, ...(pageToken && { pageToken }) });
-          ids.push(...(d.items ?? []).map((i) => i.contentDetails.videoId));
-          total = d.pageInfo?.totalResults ?? ids.length;
-          pageToken = d.nextPageToken;
-        }
-      } catch (e) {
-        if (e.status === 404) return null;
-        throw e;
-      }
-      const unicos = [...new Set(ids)];
-      const lotes = Array.from({ length: Math.ceil(unicos.length / 50) }, (_, i) => unicos.slice(i * 50, i * 50 + 50));
-      const [info, ...videos] = await Promise.all([chamar('playlists', { part: 'snippet', id }), ...lotes.map(detalhes)]);
-      return { titulo: (info.items?.[0]?.snippet.title ?? 'Playlist').replace(/^Album - /, ''), videos: videos.flat(), total };
+      const lista = await lerLista(id);
+      if (!lista) return null;
+      const [info, videos] = await Promise.all([chamar('playlists', { part: 'snippet', id }), emLotes(lista.ids)]);
+      return { titulo: (info.items?.[0]?.snippet.title ?? 'Playlist').replace(/^Album - /, ''), videos, total: lista.total };
+    },
+    /** { nome, videos } com as músicas publicadas no canal, ou null se ele não existe. ref: '@nome', 'UC…' ou 'user/nome'. */
+    async canal(ref) {
+      const filtro = ref.startsWith('@') ? { forHandle: ref } : ref.startsWith('user/') ? { forUsername: ref.slice(5) } : { id: ref };
+      const canal = (await chamar('channels', { part: 'snippet,contentDetails', ...filtro })).items?.[0];
+      if (!canal) return null;
+      const envios = canal.contentDetails?.relatedPlaylists?.uploads;
+      const lista = envios ? await lerLista(envios) : null;
+      const nome = canal.snippet.title.replace(/\s*-\s*topic$|\s+(?:official|oficial)(?:\s+channel)?$|\s*vevo$/i, '').trim();
+      return { nome: nome || canal.snippet.title, videos: soFaixas(await emLotes(lista?.ids ?? [])) };
     },
     async buscar(busca, modo = 'set') {
       const k = chaveDe(busca, modo);

@@ -108,6 +108,33 @@ export function extrairPlaylistId(texto) {
   return texto.match(/youtube\.com\/\S*[?&]list=([\w-]{2,})/)?.[1];
 }
 
+/** Página de artista ou canal: '@nome', 'UC…' ou 'user/nome'. */
+export function extrairCanal(texto) {
+  const [, nome, id, tipo, antigo] = texto.match(/youtube\.com\/(?:@([^\s/?#]+)|(?:channel|browse)\/(UC[\w-]{22})(?![\w-])|(c|user)\/([^\s/?#]+))/) ?? [];
+  if (id) return id;
+  const bruto = nome ?? antigo;
+  if (!bruto) return undefined;
+  let limpo = bruto;
+  try { limpo = decodeURIComponent(bruto); } catch { /* já veio sem codificação */ }
+  return tipo === 'user' ? `user/${limpo}` : `@${limpo}`;
+}
+
+const ALEATORIO = '(?:aleatori[oa]s?|aleatoriamente|embaralhad[oa]s?|shuffle)';
+const ALEATORIO_NO_FIM = new RegExp(`^(.+?),?(?: (?:no|na|em|de|modo|ordem|forma))* ${ALEATORIO}$`);
+const ALEATORIO_NO_COMECO = new RegExp(`^(?:(?:(?:toca|toque|coloca|bota|poe) )?(?:(?:no|em) )?(?:modo |ordem )?${ALEATORIO}|embaralh(?:a|ar|e)),? (?:as )?(.+)$`);
+
+/** "músicas do X no aleatório": o mesmo pedido, em outra ordem. Uma música só não tem o que embaralhar. */
+function pedidoAleatorio(texto, de) {
+  const sorte = texto.match(new RegExp(`^(?:(?:toca|toque|quero|coloca|bota|poe|manda) )?(?:(?:um|uma|uns|umas|algo|alguma coisa|qualquer) ?)?(musicas?|faixas?|sons?|sets?)? ?${ALEATORIO}$`));
+  if (sorte) return { acao: 'tocar', modo: /^(?:musica|faixa)/.test(sorte[1] ?? '') ? 'faixas' : 'set', busca: PADRAO, surpresa: true };
+  const fim = texto.match(ALEATORIO_NO_FIM)?.[1];
+  const comeco = texto.match(ALEATORIO_NO_COMECO)?.[1];
+  // "toca a música Aleatório" é um título.
+  if (fim ? /\b(?:a|o) (?:musica|faixa|som)$/.test(fim) : !comeco) return null;
+  const p = de(fim ?? (/^(?:toca|toque|adicion)/.test(comeco) ? comeco : `toca ${comeco}`));
+  return (p.acao === 'tocar' || p.acao === 'adicionar') && p.modo !== 'faixa' ? { ...p, embaralhar: true } : null;
+}
+
 const comQuando = (p, quando) => (p.acao === 'tocar' ? { ...p, quando } : p);
 
 /** "mais animado", "menos pesado", "um techno mais calmo": muda a partir do que toca ou do estilo citado. */
@@ -168,9 +195,12 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
   const pedeMais = /^(adicion\w*|(?:coloca|poe|bota) na fila)\b/.test(inteiro);
   const videoId = extrairVideoId(bruto);
   const playlistId = !videoId && extrairPlaylistId(bruto);
-  if (videoId || playlistId) {
+  const canalId = !videoId && !playlistId && extrairCanal(bruto);
+  if (videoId || playlistId || canalId) {
     const quando = MOMENTOS.find(([re]) => re.test(inteiro))?.[1];
-    return { acao: pedeMais ? 'adicionar' : 'tocar', ...(videoId ? { videoId } : { playlistId }), ...(quando && { quando }) };
+    return { acao: pedeMais ? 'adicionar' : 'tocar', ...(videoId ? { videoId } : playlistId ? { playlistId } : { canalId }), ...(quando && { quando }),
+      // O canal vem do envio mais novo ao mais antigo, que não é uma ordem para ouvir.
+      ...((canalId || (playlistId && /\b(?:aleatori|embaralh|shuffle)/.test(inteiro.replace(/\S*:\/\/\S+/g, '')))) && { embaralhar: true }) };
   }
 
   if (/https?:\/\//.test(inteiro)) return { acao: 'linkdesconhecido' };
@@ -181,6 +211,8 @@ export function interpretarPorRegras(original, { agora = new Date() } = {}) {
   const texto = limparCortesia(inteiro);
   const limpo = entenderComando(texto);
   if (limpo) return limpo;
+  const aleatorio = pedidoAleatorio(texto, de);
+  if (aleatorio) return aleatorio;
   const letra = trechoDeLetra(texto, agora);
   if (letra) return letra;
   if (/^nao\b/.test(texto)) return semPalpite;
@@ -340,7 +372,7 @@ export function criarInterprete({ ollamaModel, ollamaUrl, fetchImpl = fetch } = 
       if (d.acao !== 'tocar' && d.acao !== 'adicionar') return { acao: d.acao };
       const busca = String(d.busca ?? '').trim().slice(0, 100) || regras.busca || PADRAO;
       const minutos = regras.minutos ?? limitarMinutos(Number(d.minutos));
-      return { acao: d.acao, modo: regras.formatoDito ? regras.modo : ['faixa', 'faixas'].includes(d.modo) ? d.modo : minutos ? 'set' : formatoNatural(busca), busca, ...(regras.formatoDito && { formatoDito: true }), ...(minutos && { minutos }), ...(regras.quando && { quando: regras.quando }) };
+      return { acao: d.acao, modo: regras.formatoDito ? regras.modo : ['faixa', 'faixas'].includes(d.modo) ? d.modo : minutos ? 'set' : formatoNatural(busca), busca, ...(regras.formatoDito && { formatoDito: true }), ...(minutos && { minutos }), ...(regras.quando && { quando: regras.quando }), ...(regras.embaralhar && { embaralhar: true }) };
     } catch (e) {
       console.warn(`[ia] Ollama indisponível, usando regras: ${e.message}`);
       return regras;
