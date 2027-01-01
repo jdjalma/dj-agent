@@ -133,7 +133,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     usuario = (await chamar('getMe')).username;
     await chamar('setMyCommands', { commands: [
       ['tocar', 'Ex.: /tocar algo parecido com Day Din'], ['agora', 'O que está tocando'], ['fila', 'Próximos'], ['pular', 'Próximo'], ['anterior', 'Voltar à anterior'],
-      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['parar', 'Parar tudo'],
+      ['pausar', 'Pausar'], ['continuar', 'Continuar'], ['volume', 'Ex.: /volume 60'], ['limpar', 'Limpar a fila sem parar o som'], ['parar', 'Parar tudo'],
       ['curti', 'Gostei deste'], ['naocurti', 'Não tocar mais este'], ['aprendido', 'O que já aprendi'],
       ['falhas', 'Pedidos que não entendi'], ['ajuda', 'Exemplos de pedidos'],
     ].map(([command, description]) => ({ command, description })) });

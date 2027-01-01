@@ -14,7 +14,7 @@ const MAX_SUGESTOES = 50;
 const MAX_ANTERIORES = 20;
 const MAX_RETOMADAS = 3;
 const ERRO_TRANSMISSAO = 5; // o YouTube cortou no meio; os outros códigos são de vídeo que não toca
-const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
+const SO_DONO = new Set(['pular', 'pausar', 'continuar', 'parar', 'volume', 'naocurtir', 'esquecer', 'anterior', 'errado', 'limpar', 'semefeitos', 'comefeitos', 'sofaixas', 'sosets', 'formatolivre']);
 const OUVIU_S = 300;
 const PULOU_CEDO_S = 180;
 // Cada busca gasta 1% da cota diária do YouTube.
@@ -49,7 +49,7 @@ Me ensine: /curti, /naocurti, "mais disso". Veja em /aprendido, apague com /esqu
 
 Entendi errado? Mande "não era isso" que eu volto.
 
-Comandos: /agora /fila /pular /anterior /pausar /continuar /volume 60 /parar`;
+Comandos: /agora /fila /limpar /pular /anterior /pausar /continuar /volume 60 /parar`;
 
 export function formatarTempo(seg) {
   const h = Math.floor(seg / 3600);
@@ -191,6 +191,13 @@ export class Dj extends EventEmitter {
         e.ultimo = { atual: e.atual, fila: e.fila, radio: e.radio, comDuracao: e.comDuracao, posicao: e.posicao };
         Object.assign(e, { atual: null, fila: [], tocando: false, radio: null, posicao: 0 }); this.#mudou();
         return '⏹ Parei. Para voltar de onde estava, mande "toca novamente".';
+      case 'limpar': {
+        const quantas = e.fila.length;
+        if (!quantas) return 'A fila já está vazia.';
+        // Sem tempo marcado, o DJ escolhe algo parecido quando a atual acabar.
+        Object.assign(e, { fila: [], comDuracao: false }); this.#mudou();
+        return `🧹 Fila limpa: ${quantas === 1 ? 'saiu 1 item' : `saíram ${quantas} itens`}.${e.atual ? ` Continua: ${this.#descrever(e.atual)}\nDepois dela, escolho algo parecido.` : ''}\nFoi sem querer? Mande "não era isso".`;
+      }
       case 'volume':
         e.volume = Math.min(100, Math.max(0, p.valor ?? e.volume + p.delta)); this.#mudou();
         return `🔊 Volume em ${e.volume}%.`;
@@ -517,17 +524,22 @@ export class Dj extends EventEmitter {
     if (p.letra && !p.quando) p = { ...p, quando: 'previa' };
     const imediato = !this.estado.atual || p.quando === 'seguida' || (p.quando === 'agora' && controle);
     if (p.acao !== 'tocar' || (imediato && p.quando !== 'previa')) {
-      return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto)) };
+      return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto), p.acao === 'limpar') };
     }
     const plano = await this.#preparar(p, texto);
     return plano.erro ? { texto: plano.erro } : this.#sugerir(plano, texto);
   }
 
   /** Guarda como estava antes do pedido, para "não era isso" poder voltar. */
-  async #lembrando(texto, fazer) {
+  async #lembrando(texto, fazer, limpar = false) {
     const e = this.estado;
     const antes = e.atual && { atual: e.atual, fila: [...e.fila], radio: e.radio, comDuracao: e.comDuracao, posicao: e.posicao, tocando: e.tocando };
     const resposta = await fazer();
+    if (limpar) {
+      const { fila, radio, comDuracao } = antes || {};
+      this.ultimoPedido = { texto, filaAntes: fila?.length ? { fila, radio, comDuracao } : null };
+      return resposta;
+    }
     this.ultimoPedido = { texto, antes: antes && e.atual?.uid !== antes.atual.uid ? antes : null };
     return resposta;
   }
@@ -536,6 +548,12 @@ export class Dj extends EventEmitter {
     const u = this.ultimoPedido;
     this.ultimoPedido = null;
     if (!u) return 'Me conte de outro jeito o que você quer ouvir.';
+    if (u.filaAntes) {
+      // O que entrou na fila depois da limpeza continua nela.
+      Object.assign(this.estado, u.filaAntes, { fila: [...u.filaAntes.fila, ...this.estado.fila] });
+      this.#mudou();
+      return `↩️ A fila voltou, com ${this.estado.fila.length} ${this.estado.fila.length === 1 ? 'item' : 'itens'}.`;
+    }
     this.memoria.registrarFalha(u.texto, 'entendi errado');
     if (!u.antes) return 'Anotei que entendi errado. Me conte de outro jeito o que você quer.';
     Object.assign(this.estado, u.antes, { atual: { ...u.antes.atual, uid: randomUUID() } });

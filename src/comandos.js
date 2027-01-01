@@ -10,7 +10,7 @@ export function limparCortesia(texto) {
   for (let antes; antes !== t;) { antes = t; t = t.replace(FINAL, ''); }
   return t
     .replace(/^(?:sera que )?(?:voce |vc |ce )?(?:pode(?:ria)?|consegue|da (?:pra|para)|tem como|quero que (?:voce|vc)|queria que (?:voce|vc))(?: (?:voce|vc))? (?:tocar|toque|colocar|coloque|botar|bote|por|ouvir|escutar|rodar|mandar|soltar)\s+(?=\S)/, 'toca ')
-    .replace(/^(?:sera que )?(?:voce |vc )?(?:pode(?:ria)?|consegue|da (?:pra|para)|tem como|quero|queria) (?=(?:par|paus|pul|aument|abaix|baix|diminu|deslig|mut|pass|troc|mud|avanc)[a-z]*(?: |$))/, '')
+    .replace(/^(?:sera que )?(?:voce |vc )?(?:pode(?:ria)?|consegue|da (?:pra|para)|tem como|quero|queria) (?=(?:par|paus|pul|aument|abaix|baix|diminu|deslig|mut|pass|troc|mud|avanc|limp|esvazi|zer)[a-z]*(?: |$))/, '')
     .replace(/^(?:(?:quero|queria|gostaria de|vamos|vamo|bora|vou|to a fim de|tava querendo) )?(?:ouvir|escutar)\s+(?=\S)/, 'toca ')
     .replace(/^(?:vamos|vamo|bora|partiu|vai)(?: (?:de|com|tocar))\s+(?=\S)/, 'toca ')
     .replace(/^(?:colocar|botar|rodar|bote|coloque|escuta|ouve)\s+(?=\S)/, 'toca ')
@@ -51,6 +51,7 @@ const TABELA = [
   ['naocurtir', q(
     `(?:eu )?(?:nao ?(?:curti|gostei|gosto)|detestei|odiei|odeio|dislike)(?: (?:muito|nada|${ESSA}(?: aqui)?(?: ${COISA})?|de ${ESSA}))*`,
     `(?:que|${ESSA})(?: ${COISA})?(?: (?:e|ta|esta))?(?: (?:muito|mto|mt))? ?${RUIM}(?: demais)?`, `tira (?:isso|${ESSA})(?: ${COISA})?(?: dai)?`, `nao (?:toca|toque)(?: mais)? (?:isso|${ESSA})(?: ${COISA})?`, 'que (?:horror|nojo|saco)', 'credo')],
+  ['limpar', q('(?:limp(?:a|ar|e)|esvazi(?:a|ar|e)|zer(?:a|ar|e)|apag(?:a|ar|ue)|remov(?:e|er|a))(?: toda)?(?: (?:a|essa|minha))? (?:fila|lista|playlist)(?: (?:toda|inteira))?', 'limp(?:a|ar)', '(?:tir(?:a|ar|e)|remov(?:e|er|a)|apag(?:a|ar|ue)) (?:tudo|todas?|todas as musicas|as musicas) da (?:fila|lista|playlist)')],
   ['sofaixas', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:as )?(?:musicas|faixas)(?: (?:avulsas|normais))?(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?', '(?:sem|chega de|nao quero(?: mais)?|para (?:com|de tocar)(?: os)?|nao toca(?: mais)?) sets?')],
   ['sosets', q('(?:(?:toca|toque|quero|coloca|bota|poe) )?(?:so|somente|apenas) (?:os )?sets(?: (?:agora|a partir de agora|daqui (?:pra|para) frente))?')],
   ['formatolivre', q('(?:toca |pode tocar )?(?:musicas e sets|sets e musicas)', 'formato (?:livre|automatico|normal)')],
@@ -107,7 +108,7 @@ export function distancia(a, b) {
   return d[a.length][b.length];
 }
 
-const PALAVRAS = ['proxima', 'proximo', 'pular', 'pula', 'pausar', 'pausa', 'continuar', 'continua', 'parar', 'aumentar', 'aumenta', 'abaixar', 'abaixa', 'diminui', 'anterior', 'curti', 'gostei', 'fila', 'outra'];
+const PALAVRAS = ['proxima', 'proximo', 'pular', 'pula', 'pausar', 'pausa', 'continuar', 'continua', 'parar', 'aumentar', 'aumenta', 'abaixar', 'abaixa', 'diminui', 'anterior', 'curti', 'gostei', 'fila', 'outra', 'limpar'];
 
 /** Comando mais próximo de um texto com erro de digitação. Serve para perguntar, nunca para executar direto. */
 export function palpiteComando(t) {

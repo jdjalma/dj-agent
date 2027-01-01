@@ -24,6 +24,7 @@ Exemplos: `toca melodic techno por 2 horas`, `algo para trabalhar`, `toca a mús
 
 - Muda o clima a partir do que toca: `mais animado`, `mais calmo`, `mais romântico`, `tá muito parado`.
 - Só lembra da letra? `aquela que fala já senti saudade já fiz muita coisa errada` ou `toca` + o trecho. Ele mostra o que achou antes de tocar.
+- `limpa a fila` tira tudo o que vem depois, sem parar a música atual.
 - `anterior` volta uma; `não era isso` desfaz o último pedido e registra o engano em `/falhas`.
 - Na dúvida, ele pergunta em vez de tocar.
 - Artistas e estilos como pagode, rock e MPB tocam **músicas**; eletrônica, climas e pedidos com tempo tocam **sets**. Para escolher: `músicas de techno`, `set do Alok`. `toca a música X` toca só ela.
@@ -49,7 +50,7 @@ Se algo já está tocando, `toca X` não interrompe: aparece a sugestão com **P
 |---|---|---|---|
 | Ouvir a prévia | sim | sim | sim |
 | Pedir, Tocar depois desta, Ver outra sugestão, `/fila`, `/curti` | sim | sim | não |
-| Tocar agora, pular, pausar, parar, volume, `/naocurti` | sim | não | não |
+| Tocar agora, pular, pausar, parar, limpar a fila, volume, `/naocurti` | sim | não | não |
 
 ## O que ele aprende
 

@@ -135,3 +135,25 @@ test('trecho de letra: mostra a original antes do karaokê, sem trocar o som', a
   assert.match(d.texto, /^🎵 Tim Maia - Bom Senso[\s\S]*trecho da letra/);
   assert.equal(dj.estado.atual.videoId, 'techno0');
 });
+
+test('limpar a fila mantém o som, pode ser desfeito e é só do dono', async () => {
+  for (const t of ['limpa a fila', 'limpar fila', '/limpar', 'esvazia a fila', 'pode limpar a fila por favor', 'tira tudo da fila']) assert.equal(r(t).acao, 'limpar', t);
+  const { dj, diz } = montar();
+  assert.match((await diz('limpa a fila')).texto, /já está vazia/);
+  await diz('toca techno');
+  await diz('adiciona house');
+  const { uid } = dj.estado.atual;
+  const antes = dj.estado.fila.map((x) => x.videoId);
+  assert.match((await diz('limpa a fila', { controle: false })).texto, /Só o dono/);
+  assert.equal(dj.estado.fila.length, antes.length);
+  assert.match((await diz('limpa a fila')).texto, new RegExp(`saíram ${antes.length} itens`));
+  assert.equal(dj.estado.fila.length, 0);
+  assert.equal(dj.estado.atual.uid, uid);
+  assert.equal(dj.estado.tocando, true);
+  await diz('não era isso');
+  assert.deepEqual(dj.estado.fila.map((x) => x.videoId), antes);
+  assert.equal(dj.estado.atual.uid, uid, 'desfazer não mexe no som');
+  await diz('limpa a fila');
+  await dj.eventoPlayer({ tipo: 'fim', uid });
+  assert.ok(dj.estado.atual, 'o som não para quando a atual acaba');
+});
