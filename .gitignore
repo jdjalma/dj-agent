@@ -1,0 +1,12 @@
+# Chaves e tokens
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dados pessoais: gosto, pedidos, grupo do Telegram e perfil do Brave (com cookies)
+dados/
+
+node_modules/
+*.log

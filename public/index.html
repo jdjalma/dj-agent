@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dj-agent</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <main>
+    <div class="video">
+      <div class="deck"><div id="deck0"></div></div>
+      <div class="deck"><div id="deck1"></div></div>
+    </div>
+    <button id="iniciar" hidden>▶ Iniciar som</button>
+    <h1 id="titulo">Nada tocando</h1>
+    <p id="situacao" role="status">Conectando…</p>
+    <form id="pedido">
+      <input id="texto" aria-label="Pedido" placeholder="toca melodic techno por 2 horas" autocomplete="off" maxlength="500">
+      <button>Pedir</button>
+    </form>
+    <div class="controles">
+      <button data-pedido="continuar">Continuar</button>
+      <button data-pedido="anterior">Anterior</button>
+      <button data-pedido="pausar">Pausar</button>
+      <button data-pedido="pular">Pular</button>
+      <button data-pedido="curti">Curti</button>
+      <button data-pedido="não curti">Não curti</button>
+      <button data-pedido="parar">Parar</button>
+    </div>
+    <p id="resposta" aria-live="polite"></p>
+    <div id="confirmacao" class="controles" hidden>
+      <button data-confirma="sim">Sim</button>
+      <button data-confirma="nao">Não</button>
+    </div>
+    <div id="sugestao" hidden>
+      <div class="controles">
+        <button id="previa">Prévia sem som</button>
+        <button data-escolha="agora">Tocar agora</button>
+        <button data-escolha="seguida">Tocar depois desta</button>
+        <button data-escolha="outra" id="outra">Ver outra sugestão</button>
+        <button data-escolha="errado">Não era isso</button>
+      </div>
+      <div id="previa-video"></div>
+    </div>
+    <h2>A seguir</h2>
+    <ol id="fila"></ol>
+  </main>
+  <script src="/efeitos.js"></script>
+  <script src="/player.js"></script>
+</body>
+</html>

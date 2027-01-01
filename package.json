@@ -1,0 +1,14 @@
+{
+  "name": "dj-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DJ pessoal de música eletrônica: pedidos pelo Telegram, sets do YouTube tocando no Brave",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.9" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "player": "node --env-file-if-exists=.env scripts/abrir-player.js",
+    "test": "node --test"
+  }
+}
