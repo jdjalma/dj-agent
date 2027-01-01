@@ -537,6 +537,8 @@ export class Dj extends EventEmitter {
     if (p.acao === 'desconhecida') return this.#tirarDuvida(p, texto);
     // O mesmo trecho pode estar em mais de uma música: mostra antes de tocar.
     if (p.letra && !p.quando) p = { ...p, quando: 'previa' };
+    // Consultar não conta como pedido: "não era isso" continua valendo para o anterior.
+    if (p.acao === 'fila' || p.acao === 'agora') return { texto: await this.#executar(p, texto) };
     const imediato = !this.estado.atual || p.quando === 'seguida' || (p.quando === 'agora' && controle);
     if (p.acao !== 'tocar' || (imediato && p.quando !== 'previa')) {
       return { texto: p.acao === 'errado' ? await this.#desfazer() : await this.#lembrando(texto, () => this.#executar(p, texto), p.acao === 'limpar') };

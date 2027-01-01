@@ -150,6 +150,7 @@ test('limpar a fila mantém o som, pode ser desfeito e é só do dono', async ()
   assert.equal(dj.estado.fila.length, 0);
   assert.equal(dj.estado.atual.uid, uid);
   assert.equal(dj.estado.tocando, true);
+  await diz('/fila');
   await diz('não era isso');
   assert.deepEqual(dj.estado.fila.map((x) => x.videoId), antes);
   assert.equal(dj.estado.atual.uid, uid, 'desfazer não mexe no som');

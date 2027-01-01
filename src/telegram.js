@@ -71,7 +71,7 @@ export function criarBot({ token, donoId, dj, arquivo, fetchImpl = fetch }) {
     link_preview_options: sugestao ? { url: sugestao.link, prefer_small_media: true } : { is_disabled: true },
     ...(sugestao && { reply_markup: teclado(sugestao) }),
     ...(confirmacao && { reply_markup: tecladoSimNao(confirmacao) }),
-    ...(comFila && !sugestao && !confirmacao && dj.estado?.fila.length && { reply_markup: { inline_keyboard: [[VER_FILA]] } }),
+    ...(comFila && !sugestao && !confirmacao && { reply_markup: { inline_keyboard: [[VER_FILA]] } }),
   });
   const responder = (msg, resposta) => tentar('sendMessage', {
     chat_id: msg.chat.id,

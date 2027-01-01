@@ -179,6 +179,7 @@ test('Telegram: fluxo no grupo, com admin, membro comum e dono', async () => {
   await manda('/fila', 1);
   assert.equal(ultima('sendMessage').reply_markup, undefined);
   await manda('não era isso', 1);
+  dj.estado.fila = [];
   await manda('/agora', 1);
-  assert.ok(ultima('sendMessage').reply_markup);
+  assert.ok(ultima('sendMessage').reply_markup, 'aparece mesmo com a fila vazia');
 });
