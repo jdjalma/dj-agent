@@ -62,15 +62,30 @@ test('músicas avulsas: fila maior, só do artista, e mantém o modo', async () 
   assert.ok(modos.every((m) => m === 'faixas'));
 });
 
-test('pular: vai para algo parecido com o que toca', async () => {
+test('pular sem fila: vai para algo parecido com o que toca', async () => {
   const base = (modo) => (a) => a === 'techno' ? [v('g1', 'Day Din @ Ozora'), v('g2', 'Nada a ver')] : [v(`${a}-1`, `${a} live`), v(`${a}-2`, `${a} set`)];
   const { dj, buscas } = montar(PARECIDOS, { videos: base() });
   await dj.pedir('toca techno');
+  await dj.pedir('limpar');
   assert.match(await dj.pedir('pular'), /Ritmo live.*\n.*Parecidos com Day Din/);
   const gastas = buscas.length;
   await dj.pedir('pular');
   assert.equal(dj.estado.atual.videoId, 'Captain Hook-1');
   assert.equal(buscas.length, gastas, 'seguir na fila parecida não gasta busca');
+});
+
+test('pular segue a fila que o DJ montou, sem trocar nem gastar busca', async () => {
+  const musicas = Array.from({ length: 12 }, (_, i) => v(`m${i}`, `Day Din - Faixa ${i}`));
+  for (const pedido of ['toca techno', 'toca techno por 6 horas', 'toca 5 músicas de techno']) {
+    const { dj, buscas } = montar(PARECIDOS, { videos: () => musicas });
+    await dj.pedir(pedido);
+    const antes = tocando(dj);
+    const gastas = buscas.length;
+    assert.ok(antes.length > 2, pedido);
+    await dj.pedir('pular');
+    assert.deepEqual(tocando(dj), antes.slice(1), pedido);
+    assert.equal(buscas.length, gastas, pedido);
+  }
 });
 
 test('pular depois de um link ou música única também acha parecidos', async () => {

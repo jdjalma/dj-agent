@@ -289,34 +289,29 @@ export class Dj extends EventEmitter {
     return null;
   }
 
-  /** Pular leva a algo parecido com o que toca. Se a fila já é disso, só avança (sem gastar busca). */
+  /** Pular segue a fila, seja de quem for. Só sem fila é que leva a algo parecido com o que toca. */
   async #pularParaParecido() {
     const e = this.estado;
-    this.#aplicarFormato();
     const atual = e.atual;
-    const proximo = e.fila[0];
-    const mesmoArtista = proximo && atual.origem && !ehGenero(atual.origem) && citaArtista(atual, atual.origem) && citaArtista(proximo, atual.origem);
-    const filaServe = proximo ? proximo.manual || proximo.parecidoDe || mesmoArtista : e.radio?.artistas;
     let nota = '';
-    if (!filaServe) {
+    if (!e.fila.length) this.#aplicarFormato();
+    if (!e.fila.length && !e.radio?.artistas) {
       const modo = this.#formatoDepoisDe(atual);
       const artista = await this.#descobrirArtista(atual);
       let achado = null;
       try {
         achado = artista && await this.#buscarParecidos([artista], modo);
-        if (!achado && !proximo && !e.radio) achado = await this.#buscarMesmoEstilo(atual, modo);
+        if (!achado && !e.radio) achado = await this.#buscarMesmoEstilo(atual, modo);
       } catch (erro) {
         nota = `\n⚠️ ${mensagemPublica(erro)}`;
       }
       if (achado) {
-        const restante = Math.max(0, atual.segundos - e.posicao) + e.fila.reduce((s, v) => s + v.segundos, 0);
-        const novos = escolher(achado.videos, { quantidade: QUANTIDADE_PARECIDOS[modo], minutos: e.comDuracao ? Math.max(1, restante / 60) : undefined })
+        const restante = Math.max(0, atual.segundos - e.posicao);
+        e.fila = escolher(achado.videos, { quantidade: QUANTIDADE_PARECIDOS[modo], minutos: e.comDuracao ? Math.max(1, restante / 60) : undefined })
           .map((v) => ({ ...v, uid: randomUUID() }));
-        // O que você pôs na fila continua nela, logo depois da próxima.
-        e.fila = [...novos.slice(0, 1), ...e.fila.filter((v) => v.manual), ...novos.slice(1)];
         e.radio = e.comDuracao ? null : achado.radio ?? { busca: artista, artistas: [artista], modo };
         nota = achado.nota;
-      } else if (!proximo && !e.radio && !nota) nota = '\nNão achei nada parecido com esse.';
+      } else if (!e.radio && !nota) nota = '\nNão achei nada parecido com esse.';
     }
     await this.#avancar();
     return e.atual ? `⏭ ${this.#descrever(e.atual)}${nota}` : `A fila acabou.${nota}`;

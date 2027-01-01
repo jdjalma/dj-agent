@@ -53,7 +53,10 @@ test('"só músicas" fica valendo, mas o pedido explícito vence', async () => {
   await dj.pedir('toca um set de trance');
   assert.equal(modo(), 'set');
   await dj.pedir('pular');
-  assert.equal(modo(), 'faixas');
+  assert.equal(modo(), 'set', 'os sets pedidos continuam na fila');
+  await dj.pedir('limpar');
+  await dj.pedir('pular');
+  assert.equal(modo(), 'faixas', 'sem fila, volta ao formato combinado');
   await dj.pedir('formato livre');
   await dj.pedir('toca techno');
   assert.equal(modo(), 'set');
