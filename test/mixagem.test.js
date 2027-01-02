@@ -207,3 +207,17 @@ test('BPM ensinado: vale para a música e serve de estimativa para o artista', a
   await dj.pedir('/esquecer Tromo');
   assert.deepEqual(som('a'), [138, true]);
 });
+
+test('fila salva: mede ao abrir, mostra aos poucos e não inventa clima', async () => {
+  const fonte = { faixa: async ({ titulo }) => (titulo === 'x19' ? null : { bpm: 128, ganho: null, estilo: 'house' }) };
+  const dj = new Dj({ interpretar: async (t) => r(t), youtube: {}, analise: new Analise({ fonte }) });
+  dj.estado.fila = Array.from({ length: 20 }, (_, i) => v(`x${i}`, { uid: `u${i}` }));
+  assert.equal(dj.descreverSom(dj.estado.fila[0]), 'medindo…');
+  const medidas = [];
+  dj.on('estado', (e) => medidas.push(e.fila.filter((x) => !dj.perfilDe(x).estimado).length));
+  dj.analisarFila();
+  await dj.analisando;
+  assert.deepEqual(medidas, [8, 16, 19]);
+  assert.equal(dj.descreverSom(dj.estado.fila[0]), '128 BPM · alegre');
+  assert.equal(dj.descreverSom(dj.estado.fila[19]), 'sem BPM');
+});

@@ -31,10 +31,7 @@ async function lerJson(req) {
 export function criarServidor(dj, porta) {
   let player = null; // só a última página aberta toca, para não sair som dobrado
 
-  const comSom = (v) => {
-    const { bpm, estimado, clima } = dj.perfilDe(v);
-    return { ...v, som: `${bpm ? `${estimado ? '~' : ''}${Math.round(bpm)} BPM · ` : ''}${clima}` };
-  };
+  const comSom = (v) => ({ ...v, som: dj.descreverSom(v) });
   const publico = ({ atual, fila, tocando, volume, posicao, semEfeitos, agente }) => ({
     atual: atual && comSom(atual), fila: fila.map(comSom), tocando, volume, posicao, agente: Boolean(agente), troca: atual && !semEfeitos ? dj.troca : null,
   });

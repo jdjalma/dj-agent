@@ -32,6 +32,7 @@ try {
   console.error(e.code === 'EADDRINUSE' ? `A porta ${config.porta} já está em uso. O dj-agent já está aberto?` : e.message);
   process.exit(1);
 }
+dj.analisarFila(); // os BPMs não ficam gravados: a fila salva é medida de novo ao abrir
 const janela = config.abrirPlayer ? abrirJanela(config.porta) : null;
 aoEncerrar(async () => {
   servidor.encerrarPlayer(); // alcança também uma janela aberta por "npm run player"

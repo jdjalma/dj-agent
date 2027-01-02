@@ -37,6 +37,7 @@ const MAX_CANAIS = 50;
 const PRAZO_ANALISE_MS = 6000; // quanto "misturar" espera pelo BPM do que ainda não foi analisado
 const ANALISAR_ATE = 200;      // quantos itens da fila são analisados com antecedência
 const LOTE_ANALISE = 8;
+const TENTAR_ANALISE_MS = 30_000;
 const MIN_DO_CANAL = 3; // com menos que isso, completa com uma busca pelo nome
 
 /** O nome aparece inteiro no título ou no canal? */
@@ -207,7 +208,7 @@ export class Dj extends EventEmitter {
     this.#salvar();
     this.#prepararTroca();
     this.emit('estado', this.estado);
-    this.#analisarFila();
+    this.analisarFila();
   }
 
   /** Andamento, energia e clima de um item, com o que já se sabe dele. */
@@ -215,6 +216,13 @@ export class Dj extends EventEmitter {
     const dados = this.analise?.saber(v);
     if (!Object.keys(this.memoria.dados.bpms).length) return perfil(v, dados);
     return perfil(v, { ...dados, ensinado: this.memoria.bpmEnsinado(v.videoId), doArtista: v.segundos <= DURACAO_MAX_FAIXA_S ? this.memoria.bpmDoArtista(artistaDe(v)) : null });
+  }
+
+  /** "128 BPM · alegre", com ~ no que é estimado. Sem BPM nem estilo, não inventa um clima. */
+  descreverSom(v) {
+    const { bpm, estimado, estilo, clima } = this.perfilDe(v);
+    if (!bpm && !estilo) return this.analise?.falta(v) ? 'medindo…' : 'sem BPM';
+    return `${bpm ? `${estimado ? '~' : ''}${Math.round(bpm)} BPM · ` : ''}${clima}`;
   }
 
   /** Quando a música muda, decide como sair da anterior e entrar nela. */
@@ -229,20 +237,25 @@ export class Dj extends EventEmitter {
   }
 
   /** Analisa a fila por fora da cadeia e com antecedência, para a mistura e as trocas já saberem o BPM. */
-  #analisarFila() {
+  analisarFila() {
     if (!this.analise || this.analisando) return;
     const proximas = () => [this.estado.atual, ...this.estado.fila.slice(0, ANALISAR_ATE)].filter((v) => v && this.analise.falta(v)).slice(0, LOTE_ANALISE);
     if (!proximas().length) return;
     this.analisando = (async () => {
-      for (let lote; (lote = proximas()).length;) await this.analise.analisar(lote, artistaDe, { juntas: 2 });
+      for (let lote; (lote = proximas()).length;) {
+        await this.analise.analisar(lote, artistaDe, { juntas: 2 });
+        this.emit('estado', this.estado); // a página vai mostrando os BPMs
+      }
       if (this.refinar) await this.#emOrdem(() => this.#refinarSet());
-      this.emit('estado', this.estado); // a página passa a mostrar o BPM medido
       return true;
     })()
-      .catch((erro) => console.warn(`[análise] ${erro.message}`)) // tenta de novo na próxima mudança da fila
+      .catch((erro) => {
+        console.warn(`[análise] ${erro.message}`);
+        setTimeout(() => this.analisarFila(), TENTAR_ANALISE_MS).unref();
+      })
       .then((deuCerto) => {
         this.analisando = null;
-        if (deuCerto) this.#analisarFila(); // algo pode ter entrado na fila bem no fim
+        if (deuCerto) this.analisarFila(); // algo pode ter entrado na fila bem no fim
       });
   }
 
@@ -279,7 +292,7 @@ export class Dj extends EventEmitter {
     const medindo = this.analise && e.fila.slice(0, ANALISAR_ATE).some((v) => this.analise.falta(v));
     this.refinar = medindo ? e.fila.map((v) => v.uid).join() : null;
     this.#mudou();
-    const contar = (v) => { const p = this.perfilDe(v); return `${v.titulo} (${p.bpm ? `${p.estimado ? '~' : ''}${Math.round(p.bpm)} BPM, ` : ''}${p.clima})`; };
+    const contar = (v) => `${v.titulo} (${this.descreverSom(v).replace(' · ', ', ')})`;
     const marcos = [['🌅 Começa', e.fila[0]], ['🔥 Primeiro pico', e.fila.slice(1, -1).find((v) => v.momento === 'pico')], ['🌙 Fecha', e.fila.at(-1)]].filter(([, v]) => v);
     const medidas = e.fila.filter((v) => !this.perfilDe(v).estimado).length;
     return `🎛 Montei um set com a fila, por BPM, energia e clima:\n${marcos.map(([nome, v]) => `${nome}: ${contar(v)}`).join('\n')}\n📏 BPM medido em ${medidas} de ${e.fila.length}${medidas < e.fila.length ? '; no resto (~), estimo pelo estilo' : ''}.${medindo ? '\n⏳ Ainda estou medindo: quando terminar, refaço a ordem.' : ''}`;
